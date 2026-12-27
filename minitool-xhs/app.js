@@ -9,7 +9,7 @@
 
   var state = {
     profile: {
-      nickname: '小红薯选手',
+      nickname: '小红薯打气手',
       bestScore: 0,
       thumbPos: 'right',
       vibeOn: true,
@@ -23,13 +23,13 @@
     splits: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     startTime: 0,
     lastTapAt: 0,
+    burstAtMs: null,
     rafId: null,
     finishedAt: 0,
     lastRun: null,
     shadowOpponent: null,
-    // Pass-and-play duo state
     duoMode: false,
-    duoStage: 0, // 0 idle, 1 p1 running, 2 p2 ready/running
+    duoStage: 0,
     duoP1: null
   };
 
@@ -48,7 +48,14 @@
     shadowOppScore: $('shadowOppScore'),
     timerValue: $('timerValue'),
     timerFill: $('timerFill'),
+    burstLiveBadge: $('burstLiveBadge'),
+    balloonScaler: $('balloonScaler'),
+    balloonBody: $('balloonBody'),
+    balloonPct: $('balloonPct'),
+    burstFx: $('burstFx'),
+    burstTimeLabel: $('burstTimeLabel'),
     tapCount: $('tapCount'),
+    pressureFill: $('pressureFill'),
     cpsReadout: $('cpsReadout'),
     bestReadout: $('bestReadout'),
     myRankQuick: $('myRankQuick'),
@@ -91,6 +98,7 @@
     resTierPill: $('resTierPill'),
     resPbPill: $('resPbPill'),
     btnCloseResult: $('btnCloseResult'),
+    resBurstBanner: $('resBurstBanner'),
     resPkBanner: $('resPkBanner'),
     resScore: $('resScore'),
     resCps: $('resCps'),
@@ -119,13 +127,32 @@
     els.toast.textContent = msg;
     els.toast.classList.remove('hidden');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () {
-      els.toast.classList.add('hidden');
-    }, 2300);
+    toastTimer = setTimeout(function () { els.toast.classList.add('hidden'); }, 2300);
   }
 
   function persistState() {
     bridge.saveLocalData(STORAGE_KEY, state.profile).catch(function () {});
+  }
+
+  function applyBalloonVisual(taps, burstAtMs) {
+    var m = core.getBalloonMetrics(taps);
+    els.pressureFill.style.width = m.pct + '%';
+    els.balloonPct.textContent = m.pct + '%';
+    if (m.burst) {
+      els.balloonScaler.classList.add('hidden');
+      els.burstFx.classList.remove('hidden');
+      els.burstLiveBadge.classList.remove('hidden');
+      els.burstTimeLabel.textContent = burstAtMs
+        ? ((burstAtMs / 1000).toFixed(2) + ' 秒打爆气球！继续冲榜')
+        : '气球爆掉了！继续冲榜';
+    } else {
+      els.balloonScaler.classList.remove('hidden');
+      els.burstFx.classList.add('hidden');
+      els.burstLiveBadge.classList.add('hidden');
+      els.balloonScaler.style.transform = 'scale(' + m.scale + ')';
+      els.balloonBody.classList.toggle('danger-1', m.dangerLevel === 1);
+      els.balloonBody.classList.toggle('danger-2', m.dangerLevel >= 2);
+    }
   }
 
   function applyThumbPosition(pos) {
@@ -153,7 +180,7 @@
     } else if (state.profile.history && state.profile.history.length > 0) {
       els.communityCodeVal.textContent = state.profile.history[0].challengeCode || '完成挑战生成';
     } else {
-      els.communityCodeVal.textContent = '先完成一局 10 秒挑战';
+      els.communityCodeVal.textContent = '先完成一局 10 秒打气';
     }
     renderHistory();
   }
@@ -169,39 +196,36 @@
     for (var j = 0; j < items.length; j++) {
       items[j].classList.toggle('active', items[j].getAttribute('data-tab') === tab);
     }
-    if (tab === 'rank') {
-      loadLeaderboard(state.rankPeriod, false);
-    }
+    if (tab === 'rank') loadLeaderboard(state.rankPeriod, false);
   }
 
-  // ===== SOLO / SHADOW / DUO GAMEPLAY =====
+  // ===== BALLOON PUMP GAMEPLAY =====
   function resetRun() {
-    if (state.rafId) {
-      cancelAnimationFrame(state.rafId);
-      state.rafId = null;
-    }
+    if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
     state.runStatus = 'idle';
     state.taps = 0;
     state.splits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     state.startTime = 0;
     state.lastTapAt = 0;
+    state.burstAtMs = null;
     els.appRoot.classList.remove('running-mode');
     els.timerValue.textContent = '10.00';
     els.timerValue.classList.remove('urgent');
     els.timerFill.style.width = '100%';
     els.timerFill.classList.remove('urgent');
     els.tapCount.textContent = '0';
-    els.cpsReadout.textContent = '0.0 次/秒';
-    els.tapButtonLabel.textContent = '点';
+    els.cpsReadout.textContent = '0.0 下/秒';
+    els.tapButtonLabel.textContent = '打气';
+    applyBalloonVisual(0, null);
 
     if (state.duoMode && state.duoStage === 1) {
-      els.hintLine.textContent = '【双人PK · 1P 回合】轻触下方大拇指圆圈立即开跑';
+      els.hintLine.textContent = '【双人PK · 1P 回合】轻触下方打气圆圈立即开始';
     } else if (state.duoMode && state.duoStage === 2 && state.duoP1) {
       els.hintLine.textContent = '【双人PK · 2P 回合】目标超过 1P 的 ' + state.duoP1.score + ' 下！';
     } else if (state.shadowOpponent) {
-      els.hintLine.textContent = '迎战 ' + state.shadowOpponent.nickname + '（' + state.shadowOpponent.score + '下），第 1 下即刻计时';
+      els.hintLine.textContent = '迎战 ' + state.shadowOpponent.nickname + '（' + state.shadowOpponent.score + '下），第 1 下即刻打气';
     } else {
-      els.hintLine.textContent = '大拇指轻触下方圆圈，第 1 下即刻开始计时';
+      els.hintLine.textContent = '每按一下气球变大一点，10秒内够 300 下就爆掉';
     }
 
     if (state.shadowOpponent) {
@@ -225,7 +249,6 @@
 
   function handleTap(e) {
     if (e && e.cancelable) e.preventDefault();
-    if (e && e.touches && e.touches.length > 1) return;
     if (state.runStatus === 'finished') return;
 
     var now = performance.now();
@@ -235,9 +258,10 @@
       state.taps = 0;
       state.splits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
       state.lastTapAt = 0;
+      state.burstAtMs = null;
       els.appRoot.classList.add('running-mode');
-      els.tapButtonLabel.textContent = '冲';
-      els.hintLine.textContent = '全力连点！保持大拇指节奏';
+      els.tapButtonLabel.textContent = '充气';
+      els.hintLine.textContent = '疯狂打气！冲刺 300 下把气球打爆';
       bridge.setKeepScreenOn(true);
       tickLoop();
     }
@@ -251,22 +275,33 @@
     if (state.splits[secIdx] >= core.MAX_SECOND_TAPS) return;
 
     state.lastTapAt = now;
+    var prevTaps = state.taps;
     state.taps += 1;
     state.splits[secIdx] += 1;
 
+    var justBurst = prevTaps < core.BALLOON_BURST_TAPS && state.taps >= core.BALLOON_BURST_TAPS;
+    if (justBurst) {
+      state.burstAtMs = elapsed;
+      els.tapButtonLabel.textContent = '冲榜';
+      els.hintLine.textContent = '💥 气球爆掉了！剩余时间继续狂点刷高分';
+    }
+
     els.tapCount.textContent = String(state.taps);
     els.tapCount.classList.add('pop');
-    setTimeout(function () { els.tapCount.classList.remove('pop'); }, 55);
+    setTimeout(function () { els.tapCount.classList.remove('pop'); }, 45);
 
     els.tapButton.classList.add('pressed');
-    setTimeout(function () { els.tapButton.classList.remove('pressed'); }, 55);
+    setTimeout(function () { els.tapButton.classList.remove('pressed'); }, 45);
 
     els.tapHalo.classList.remove('pulse');
     void els.tapHalo.offsetWidth;
     els.tapHalo.classList.add('pulse');
 
+    applyBalloonVisual(state.taps, state.burstAtMs);
+
     if (state.profile.vibeOn) {
-      bridge.vibrateLight();
+      if (justBurst) bridge.vibrateBurst();
+      else bridge.vibrateLight();
     }
   }
 
@@ -281,7 +316,7 @@
     els.timerFill.classList.toggle('urgent', urgent);
 
     var cps = elapsed > 120 ? (state.taps / (elapsed / 1000)).toFixed(1) : '0.0';
-    els.cpsReadout.textContent = cps + ' 次/秒';
+    els.cpsReadout.textContent = cps + ' 下/秒';
 
     if (state.shadowOpponent) {
       var oppNow = core.getShadowProgress(state.shadowOpponent.splits, elapsed);
@@ -292,18 +327,12 @@
       els.shadowMeBar.style.width = ratio.toFixed(1) + '%';
     }
 
-    if (remaining <= 0) {
-      finishRun();
-      return;
-    }
+    if (remaining <= 0) { finishRun(); return; }
     state.rafId = requestAnimationFrame(tickLoop);
   }
 
   function finishRun() {
-    if (state.rafId) {
-      cancelAnimationFrame(state.rafId);
-      state.rafId = null;
-    }
+    if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
     state.runStatus = 'finished';
     state.finishedAt = Date.now();
     els.appRoot.classList.remove('running-mode');
@@ -314,13 +343,12 @@
     var score = state.taps;
     var splits = state.splits.slice();
 
-    // Handle Duo Pass-and-Play Stage 1 -> hand over to 2P
     if (state.duoMode && state.duoStage === 1) {
       state.duoP1 = { score: score, splits: splits };
       state.duoStage = 2;
       els.duoP1Score.textContent = score + ' 下';
       els.duoP2Score.textContent = '待挑战';
-      els.duoStatusText.textContent = '1P 成绩 ' + score + ' 下！请把手机交给 2P 迎战';
+      els.duoStatusText.textContent = '1P 打气 ' + score + ' 下！请把手机交给 2P 迎战';
       els.btnStartDuo.textContent = '2P 立即迎战';
       showToast('1P 完成 ' + score + ' 下！请把手机递给 2P 选手');
       setShadowOpponent({ nickname: '1P 选手', score: score, splits: splits });
@@ -331,9 +359,9 @@
     if (state.duoMode && state.duoStage === 2 && state.duoP1) {
       var d = score - state.duoP1.score;
       els.duoP2Score.textContent = score + ' 下';
-      if (d > 0) pkSummary = '双人PK · 2P 获胜（' + score + ' vs ' + state.duoP1.score + '）';
-      else if (d < 0) pkSummary = '双人PK · 1P 获胜（' + state.duoP1.score + ' vs ' + score + '）';
-      else pkSummary = '双人PK · 平局（' + score + ' vs ' + score + '）';
+      if (d > 0) pkSummary = '双人打气PK · 2P 获胜（' + score + ' vs ' + state.duoP1.score + '）';
+      else if (d < 0) pkSummary = '双人打气PK · 1P 获胜（' + state.duoP1.score + ' vs ' + score + '）';
+      else pkSummary = '双人打气PK · 平局（' + score + ' vs ' + score + '）';
       els.duoStatusText.textContent = pkSummary;
       els.btnStartDuo.textContent = '再来一局双人PK';
       state.duoMode = false;
@@ -348,26 +376,26 @@
     var analysis = core.analyzeRun(score, splits);
     var code = core.encodeChallengeCode(Math.max(1, score), splits);
     var isNewBest = score > state.profile.bestScore;
-    if (isNewBest) {
-      state.profile.bestScore = score;
-    }
+    if (isNewBest) state.profile.bestScore = score;
 
     if (score > 0) {
       state.profile.history.unshift({
         score: score,
+        burst: analysis.burst,
         grade: analysis.tier.grade,
         challengeCode: code,
         splits: splits,
         createdAt: Date.now()
       });
-      if (state.profile.history.length > 20) {
-        state.profile.history = state.profile.history.slice(0, 20);
-      }
+      if (state.profile.history.length > 20) state.profile.history = state.profile.history.slice(0, 20);
       persistState();
     }
 
     state.lastRun = {
       score: score,
+      burst: analysis.burst,
+      burstAtMs: state.burstAtMs,
+      balloon: analysis.balloon,
       splits: splits,
       analysis: analysis,
       tier: analysis.tier,
@@ -379,7 +407,6 @@
     renderResultSheet(state.lastRun);
     updateProfileUI();
 
-    // Submit score once to Xiaohongshu official leaderboard (9.51+)
     if (score > 0) {
       els.resSyncState.textContent = '提交中…';
       bridge.submitRankScore(score).then(function (res) {
@@ -401,6 +428,15 @@
     els.resTierPill.style.color = run.tier.color;
     els.resPbPill.classList.toggle('hidden', !run.isNewBest);
 
+    if (run.burst) {
+      var timeInfo = run.burstAtMs ? ('（' + (run.burstAtMs / 1000).toFixed(2) + ' 秒爆破）') : '';
+      els.resBurstBanner.textContent = '💥 恭喜！10 秒内成功打爆 300 下气球' + timeInfo;
+      els.resBurstBanner.classList.add('popped');
+    } else {
+      els.resBurstBanner.textContent = '气球膨胀至 ' + run.balloon.pct + '% · 距打爆还差 ' + run.balloon.remaining + ' 下';
+      els.resBurstBanner.classList.remove('popped');
+    }
+
     if (run.pkSummary) {
       els.resPkBanner.textContent = run.pkSummary;
       els.resPkBanner.classList.remove('hidden');
@@ -413,11 +449,11 @@
     els.resPeak.textContent = String(run.analysis.peakCps);
     els.resRhythmTag.textContent = run.analysis.rhythmTag;
 
-    var maxV = Math.max(run.analysis.peakCps, 6);
+    var maxV = Math.max(run.analysis.peakCps, 10);
     var html = '';
     for (var i = 0; i < 10; i++) {
       var v = run.splits[i];
-      var h = Math.max(6, Math.round((v / maxV) * 38));
+      var h = Math.max(6, Math.round((v / maxV) * 34));
       var cls = (v === run.analysis.peakCps && v > 0) ? 'sp-bar peak' : 'sp-bar';
       html += '<div class="sp-col"><div class="' + cls + '" style="height:' + h + 'px"></div><span class="sp-num">' + v + '</span></div>';
     }
@@ -443,7 +479,7 @@
           els.myRankSummary.textContent = bridge.isInXhsContainer()
             ? '请升级小红书 App 至 9.51+ 查看公开榜'
             : '当前为浏览器预览，在小红书 App 内自动开启公开排行榜';
-          els.rankStatusNote.textContent = '下方展示内置段位标杆（点击可直接影子PK）';
+          els.rankStatusNote.textContent = '下方展示内置打气段位标杆（点击可直接影子PK）';
         }
         els.myRankBest.textContent = state.profile.bestScore ? String(state.profile.bestScore) : '--';
         renderFallbackBenchmarks();
@@ -456,10 +492,10 @@
         els.myRankBest.textContent = String(mine.score);
         els.myRankQuick.textContent = '第 ' + mine.rank + ' 名';
       } else if (mine.status === 'OVER_LIMIT') {
-        els.myRankSummary.textContent = '500 名以外 · 继续冲刺';
+        els.myRankSummary.textContent = '500 名以外 · 继续打爆气球';
         els.myRankBest.textContent = state.profile.bestScore ? String(state.profile.bestScore) : '--';
       } else {
-        els.myRankSummary.textContent = '本期暂未上榜，快去挑战';
+        els.myRankSummary.textContent = '本期暂未上榜，快去打气挑战';
         els.myRankBest.textContent = state.profile.bestScore ? String(state.profile.bestScore) : '--';
       }
 
@@ -470,13 +506,14 @@
 
   function renderRankRows(rows) {
     if (!rows.length) {
-      els.rankList.innerHTML = '<div class="empty-tip">本期还没有薯友上榜，完成 10 秒挑战抢占榜一！</div>';
+      els.rankList.innerHTML = '<div class="empty-tip">本期还没有薯友上榜，去打爆气球抢占榜一！</div>';
       return;
     }
     els.rankList.innerHTML = '';
     for (var i = 0; i < rows.length; i++) {
       var row = rows[i];
       var tier = core.getTier(row.score);
+      var burstTag = row.score >= core.BALLOON_BURST_TAPS ? '💥已爆 · ' : '';
       var topCls = row.rank === 1 ? ' top1' : (row.rank === 2 ? ' top2' : (row.rank === 3 ? ' top3' : ''));
       var card = document.createElement('div');
       card.className = 'list-card';
@@ -485,7 +522,7 @@
           '<div class="rank-num' + topCls + '">' + row.rank + '</div>' +
           '<div class="rank-info">' +
             '<div class="rank-name"></div>' +
-            '<div class="rank-sub">' + tier.grade + ' · ' + tier.title + ' · ' + (row.score / 10).toFixed(1) + ' 次/秒</div>' +
+            '<div class="rank-sub">' + burstTag + tier.grade + ' · ' + tier.title + ' · ' + (row.score / 10).toFixed(1) + ' 下/秒</div>' +
           '</div>' +
         '</div>' +
         '<div class="rank-right">' +
@@ -496,11 +533,7 @@
       card.querySelector('.rank-name').textContent = nick;
       (function (nameStr, sc) {
         card.querySelector('.pk-mini-btn').addEventListener('click', function () {
-          setShadowOpponent({
-            nickname: nameStr,
-            score: sc,
-            splits: core.normalizeSplits(null, sc)
-          });
+          setShadowOpponent({ nickname: nameStr, score: sc, splits: core.normalizeSplits(null, sc) });
         });
       })(nick, row.score);
       els.rankList.appendChild(card);
@@ -529,9 +562,7 @@
         '</div>';
       card.querySelector('.rank-name').textContent = item.nickname;
       (function (preset) {
-        card.querySelector('.pk-mini-btn').addEventListener('click', function () {
-          setShadowOpponent(preset);
-        });
+        card.querySelector('.pk-mini-btn').addEventListener('click', function () { setShadowOpponent(preset); });
       })(item);
       els.rankList.appendChild(card);
     }
@@ -545,6 +576,8 @@
       var analysis = core.analyzeRun(latest.score, latest.splits);
       return {
         score: latest.score,
+        burst: analysis.burst,
+        balloon: analysis.balloon,
         splits: latest.splits,
         analysis: analysis,
         tier: analysis.tier,
@@ -558,7 +591,7 @@
   function drawCurrentPoster() {
     var run = getBestOrLastRun();
     if (!run) {
-      showToast('先完成一局 10 秒挑战再生成海报');
+      showToast('先完成一局 10 秒打气再生成海报');
       switchTab('play');
       return null;
     }
@@ -570,7 +603,7 @@
       slogan: state.selectedSlogan,
       challengeCode: run.challengeCode,
       pkSummary: run.pkSummary,
-      footerLabel: '小红书小工具 · 10秒大拇指手速挑战'
+      footerLabel: '小红书小工具 · 10秒打气球300下爆破'
     });
     return run;
   }
@@ -578,32 +611,32 @@
   function doPostNote() {
     var run = drawCurrentPoster();
     if (!run) return;
-    var title = '10秒大拇指点了' + run.score + '下！谁敢来战';
-    var content = '我刚在「10秒挑战」单手大拇指点了 ' + run.score + ' 下（' + run.tier.grade + ' · ' + run.tier.title + '，均速 ' + run.analysis.cps + ' 次/秒）！\n' +
-      state.selectedSlogan + '\n复制挑战码迎战我的真实节奏：' + run.challengeCode + ' #10秒挑战 #手速测试';
+    var title = run.burst
+      ? ('💥10秒打爆300下气球！我打了' + run.score + '下')
+      : ('10秒给气球打了' + run.score + '下！谁能打爆300下');
+    var content = (run.burst
+      ? ('💥 我刚在「10秒打气球」成功打爆了 300 下气球，总计 ' + run.score + ' 下！\n')
+      : ('我在「10秒打气球」打了 ' + run.score + ' 下（气球膨胀至 ' + run.balloon.pct + '%，差 ' + run.balloon.remaining + ' 下爆）！\n')) +
+      state.selectedSlogan + '\n复制挑战码迎战我的打气节奏：' + run.challengeCode + ' #10秒打气球 #手速挑战';
     bridge.publishNote(els.posterCanvas, title, content).then(function (res) {
-      if (res && res.ok) {
-        showToast('已打开小红书发布页');
-      } else {
-        showToast('请在小红书 App 内使用一键发笔记');
-      }
+      showToast(res && res.ok ? '已打开小红书发布页' : '请在小红书 App 内使用一键发笔记');
     });
   }
 
   function doPostComment() {
     var run = drawCurrentPoster();
     if (!run) return;
-    var draft = '我10秒单手点了 ' + run.score + ' 下（' + run.tier.title + '）！复制挑战码来比拼：' + run.challengeCode;
+    var draft = (run.burst
+      ? ('💥 我10秒打爆了300下气球（共' + run.score + '下）！')
+      : ('我10秒给气球打了 ' + run.score + ' 下（进度' + run.balloon.pct + '%）！')) +
+      '复制挑战码来比拼：' + run.challengeCode;
     bridge.postToCommentArea(els.posterCanvas, draft, {
       score: run.score,
+      burst: run.burst,
       grade: run.tier.grade,
       code: run.challengeCode
     }).then(function (res) {
-      if (res && res.ok) {
-        showToast('已携带挑战码打开评论区');
-      } else {
-        showToast('请在小红书笔记内打开以直达评论区');
-      }
+      showToast(res && res.ok ? '已携带挑战码打开评论区' : '请在小红书笔记内打开以直达评论区');
     });
   }
 
@@ -611,11 +644,7 @@
     var run = drawCurrentPoster();
     if (!run) return;
     bridge.savePosterToAlbum(els.posterCanvas).then(function (res) {
-      if (res && res.ok) {
-        showToast('战绩海报已保存到相册');
-      } else {
-        showToast('请在小红书 App 内授权相册保存');
-      }
+      showToast(res && res.ok ? '战绩海报已保存到相册' : '请在小红书 App 内授权相册保存');
     });
   }
 
@@ -623,11 +652,7 @@
     var run = getBestOrLastRun();
     if (run) drawCurrentPoster();
     bridge.shareCard(run ? els.posterCanvas : null).then(function (res) {
-      if (res && res.ok) {
-        showToast('已拉起分享面板');
-      } else {
-        showToast('全屏模式支持小红书原生分享');
-      }
+      showToast(res && res.ok ? '已拉起分享面板' : '全屏模式支持小红书原生分享');
     });
   }
 
@@ -672,10 +697,7 @@
       btn.className = 'slogan-chip' + (txt === state.selectedSlogan ? ' active' : '');
       btn.textContent = txt;
       (function (s) {
-        btn.addEventListener('click', function () {
-          state.selectedSlogan = s;
-          renderSlogans();
-        });
+        btn.addEventListener('click', function () { state.selectedSlogan = s; renderSlogans(); });
       })(txt);
       els.sloganChips.appendChild(btn);
     }
@@ -684,7 +706,7 @@
   function renderHistory() {
     var list = state.profile.history || [];
     if (!list.length) {
-      els.historyList.innerHTML = '<div class="empty-tip">暂无历史战绩，去挑战你的第一局吧</div>';
+      els.historyList.innerHTML = '<div class="empty-tip">暂无打气记录，去挑战打爆第一个气球吧</div>';
       return;
     }
     els.historyList.innerHTML = '';
@@ -693,8 +715,9 @@
       var item = list[i];
       var row = document.createElement('div');
       row.className = 'history-item';
+      var burstFlag = item.score >= core.BALLOON_BURST_TAPS ? '💥 ' : '';
       row.innerHTML =
-        '<span><strong>' + item.score + ' 下</strong> · ' + item.grade + '</span>' +
+        '<span><strong>' + burstFlag + item.score + ' 下</strong> · ' + item.grade + '</span>' +
         '<span style="color:#94A3B8;font-size:12px;">' + core.formatRelativeTime(item.createdAt) + '</span>';
       els.historyList.appendChild(row);
     }
@@ -703,9 +726,7 @@
   function bindEvents() {
     var tabItems = document.querySelectorAll('.tab-item');
     for (var i = 0; i < tabItems.length; i++) {
-      tabItems[i].addEventListener('click', function () {
-        switchTab(this.getAttribute('data-tab'));
-      });
+      tabItems[i].addEventListener('click', function () { switchTab(this.getAttribute('data-tab')); });
     }
 
     var hasPointer = typeof window.PointerEvent !== 'undefined';
@@ -718,9 +739,7 @@
 
     var posBtns = document.querySelectorAll('.pos-btn');
     for (var j = 0; j < posBtns.length; j++) {
-      posBtns[j].addEventListener('click', function () {
-        applyThumbPosition(this.getAttribute('data-pos'));
-      });
+      posBtns[j].addEventListener('click', function () { applyThumbPosition(this.getAttribute('data-pos')); });
     }
 
     els.btnVibeToggle.addEventListener('click', function () {
@@ -735,53 +754,24 @@
       setShadowOpponent(null);
     });
 
-    function canDismiss() {
-      return Date.now() - state.finishedAt > 550;
-    }
-
-    els.btnCloseResult.addEventListener('click', function () {
-      if (!canDismiss()) return;
-      els.resultSheet.classList.add('hidden');
-      resetRun();
-    });
-
-    els.btnPlayAgain.addEventListener('click', function () {
-      if (!canDismiss()) return;
-      els.resultSheet.classList.add('hidden');
-      resetRun();
-    });
-
-    els.btnResComment.addEventListener('click', function () {
-      if (!canDismiss()) return;
-      doPostComment();
-    });
-
-    els.btnResNote.addEventListener('click', function () {
-      if (!canDismiss()) return;
-      doPostNote();
-    });
-
+    function canDismiss() { return Date.now() - state.finishedAt > 550; }
+    els.btnCloseResult.addEventListener('click', function () { if (canDismiss()) { els.resultSheet.classList.add('hidden'); resetRun(); } });
+    els.btnPlayAgain.addEventListener('click', function () { if (canDismiss()) { els.resultSheet.classList.add('hidden'); resetRun(); } });
+    els.btnResComment.addEventListener('click', function () { if (canDismiss()) doPostComment(); });
+    els.btnResNote.addEventListener('click', function () { if (canDismiss()) doPostNote(); });
     els.btnResPoster.addEventListener('click', function () {
-      if (!canDismiss()) return;
-      if (drawCurrentPoster()) {
-        els.posterModal.classList.remove('hidden');
-      }
+      if (canDismiss() && drawCurrentPoster()) els.posterModal.classList.remove('hidden');
     });
 
-    els.btnClosePoster.addEventListener('click', function () {
-      els.posterModal.classList.add('hidden');
-    });
+    els.btnClosePoster.addEventListener('click', function () { els.posterModal.classList.add('hidden'); });
     els.btnModalSaveAlbum.addEventListener('click', doSaveAlbum);
     els.btnModalPostNote.addEventListener('click', doPostNote);
 
-    // Nickname
     els.btnEditName.addEventListener('click', function () {
       els.inputNickname.value = state.profile.nickname;
       els.nameModal.classList.remove('hidden');
     });
-    els.btnCloseName.addEventListener('click', function () {
-      els.nameModal.classList.add('hidden');
-    });
+    els.btnCloseName.addEventListener('click', function () { els.nameModal.classList.add('hidden'); });
     els.btnSaveNickname.addEventListener('click', function () {
       state.profile.nickname = core.sanitizeNickname(els.inputNickname.value);
       updateProfileUI();
@@ -790,7 +780,6 @@
       showToast('昵称已更新');
     });
 
-    // PK tabs
     var pkTabs = els.pkSubTabs.querySelectorAll('.sub-tab');
     for (var k = 0; k < pkTabs.length; k++) {
       pkTabs[k].addEventListener('click', function () {
@@ -805,16 +794,9 @@
 
     els.btnStartCodePk.addEventListener('click', function () {
       var decoded = core.decodeChallengeCode(els.inputCode.value);
-      if (!decoded.ok) {
-        showToast(decoded.reason);
-        return;
-      }
+      if (!decoded.ok) { showToast(decoded.reason); return; }
       state.duoMode = false;
-      setShadowOpponent({
-        nickname: '挑战码薯友',
-        score: decoded.score,
-        splits: decoded.splits
-      });
+      setShadowOpponent({ nickname: '挑战码薯友', score: decoded.score, splits: decoded.splits });
       showToast('挑战码解析成功：目标 ' + decoded.score + ' 下！');
     });
 
@@ -829,21 +811,15 @@
       els.duoP1Score.textContent = '进行中';
       els.duoP2Score.textContent = '--';
       setShadowOpponent(null);
-      showToast('1P 选手请开始 10 秒挑战');
+      showToast('1P 选手请开始 10 秒打气');
     });
 
-    // Rank tabs
     var rankTabs = els.rankPeriodTabs.querySelectorAll('.sub-tab');
     for (var r = 0; r < rankTabs.length; r++) {
-      rankTabs[r].addEventListener('click', function () {
-        loadLeaderboard(this.getAttribute('data-period'), false);
-      });
+      rankTabs[r].addEventListener('click', function () { loadLeaderboard(this.getAttribute('data-period'), false); });
     }
-    els.btnRefreshRank.addEventListener('click', function () {
-      loadLeaderboard(state.rankPeriod, true);
-    });
+    els.btnRefreshRank.addEventListener('click', function () { loadLeaderboard(state.rankPeriod, true); });
 
-    // Community buttons
     els.btnPostNote.addEventListener('click', doPostNote);
     els.btnPostComment.addEventListener('click', doPostComment);
     els.btnShareTool.addEventListener('click', doShareTool);
@@ -872,6 +848,7 @@
         if (run) {
           return bridge.syncRecordToCloud({
             score: run.score,
+            burst: run.burst,
             splits: run.splits,
             challengeCode: run.challengeCode,
             updatedAt: Date.now()
@@ -889,6 +866,7 @@
   function init() {
     els.envBadge.textContent = bridge.isInXhsContainer() ? '小红书容器' : '小工具预览';
     bridge.applySafeTop();
+    applyBalloonVisual(0, null);
     renderPresets();
     renderSlogans();
     bindEvents();

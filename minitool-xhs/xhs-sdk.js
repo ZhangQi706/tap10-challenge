@@ -155,12 +155,22 @@
     }
   }
 
-  // 3. 短震动反馈 (9.50+)
+  // 3. 震动反馈 (9.50+)
   async function vibrateLight() {
     var api = await getMiniToolFor(9500, ['vibrateShort']);
     if (!api) return;
     try {
       await api.vibrateShort({ type: 'light' });
+    } catch (_err) {
+      // ignore
+    }
+  }
+
+  async function vibrateBurst() {
+    var api = await getMiniToolFor(9500, ['vibrateLong']);
+    if (!api) return;
+    try {
+      await api.vibrateLong({});
     } catch (_err) {
       // ignore
     }
@@ -204,7 +214,7 @@
       var api = await getMiniToolFor(9510, ['submitScore', 'getRankList', 'getMyRank']);
       if (!api) return { ok: false, reason: 'unavailable' };
       var s = Math.floor(Number(score) || 0);
-      if (s < 1 || s > 220) return { ok: false, reason: 'invalid' };
+      if (s < 1 || s > 600) return { ok: false, reason: 'invalid' };
       try {
         var res = await callRankApi(api, 'submitScore', { board: 1, score: s });
         rankCache = {};
@@ -378,6 +388,7 @@
     loadLocalData: loadLocalData,
     saveLocalData: saveLocalData,
     vibrateLight: vibrateLight,
+    vibrateBurst: vibrateBurst,
     setKeepScreenOn: setKeepScreenOn,
     submitRankScore: submitRankScore,
     fetchLeaderboard: fetchLeaderboard,

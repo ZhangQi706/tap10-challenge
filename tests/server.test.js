@@ -135,22 +135,22 @@ test('HTTP REST APIs (leaderboard, community, likes, challenges) and WebSocket 1
   const health = await fetch(base + '/health').then((r) => r.json());
   assert.equal(health.ok, true);
 
-  // 2. Submit score & verify leaderboard ranking
-  const splits = [10, 10, 10, 10, 10, 10, 10, 10, 10, 10];
+  // 2. Submit 305-tap balloon burst score & verify leaderboard ranking
+  const splits = [30, 31, 30, 31, 30, 31, 30, 31, 30, 31];
   const scoreRes = await fetch(base + '/api/score', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       userId: 'tester_1',
-      nickname: '测试快手',
-      score: 100,
+      nickname: '爆破测试手',
+      score: 305,
       splits,
       durationMs: 10000
     })
   }).then((r) => r.json());
   assert.equal(scoreRes.ok, true);
   assert.equal(scoreRes.isNewBest, true);
-  assert.equal(scoreRes.rank, 2); // seed_01 has 108
+  assert.equal(scoreRes.rank, 2); // seed_01 has 308
 
   // 3. Reject cheater score
   const badRes = await fetch(base + '/api/score', {
@@ -166,14 +166,14 @@ test('HTTP REST APIs (leaderboard, community, likes, challenges) and WebSocket 1
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       userId: 'tester_1',
-      nickname: '测试快手',
-      score: 100,
+      nickname: '爆破测试手',
+      score: 305,
       splits,
-      text: '单手破百打卡！'
+      text: '💥 成功打爆300下气球打卡！'
     })
   }).then((r) => r.json());
   assert.equal(postRes.ok, true);
-  assert.equal(postRes.post.score, 100);
+  assert.equal(postRes.post.score, 305);
 
   const likeRes = await fetch(base + '/api/posts/' + postRes.post.id + '/like', {
     method: 'POST',

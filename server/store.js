@@ -13,57 +13,57 @@ function createSeedData() {
   const seeds = [
     {
       userId: 'seed_01',
-      nickname: '极速阿哲',
-      score: 108,
-      splits: [11, 11, 11, 11, 11, 11, 10, 11, 10, 11],
+      nickname: '爆破阿哲',
+      score: 308,
+      splits: [31, 31, 31, 31, 31, 31, 30, 31, 30, 31],
       platform: 'wechat',
       updatedAt: now - 18 * 60 * 1000,
-      slogan: '单手大拇指破百了，谁来接招？'
+      slogan: '💥 成功在10秒内打爆气球！308下谁来破？'
     },
     {
       userId: 'seed_02',
-      nickname: '拇指小旋风',
-      score: 96,
-      splits: [10, 10, 10, 9, 10, 9, 10, 9, 9, 10],
+      nickname: '气球终结者',
+      score: 268,
+      splits: [27, 28, 27, 26, 27, 27, 26, 27, 26, 27],
       platform: 'xhs',
       updatedAt: now - 42 * 60 * 1000,
-      slogan: '差 4 下破百，手已经开始发酸了'
+      slogan: '气球都鼓到屏幕边了，只差 32 下打爆！'
     },
     {
       userId: 'seed_03',
       nickname: '早八咖啡因',
-      score: 88,
-      splits: [9, 9, 9, 9, 8, 9, 9, 8, 9, 9],
+      score: 196,
+      splits: [20, 20, 20, 19, 20, 19, 20, 19, 19, 20],
       platform: 'wechat',
       updatedAt: now - 2 * 3600 * 1000,
-      slogan: '喝完冰美式手速直接起飞！'
+      slogan: '单手大拇指疯狂打气，手已经开始发酸了'
     },
     {
       userId: 'seed_04',
       nickname: '小红薯摸鱼王',
-      score: 81,
-      splits: [8, 9, 8, 8, 8, 8, 8, 8, 8, 8],
+      score: 148,
+      splits: [15, 16, 15, 15, 14, 15, 15, 14, 15, 14],
       platform: 'xhs',
       updatedAt: now - 5 * 3600 * 1000,
-      slogan: '右手单手刚好够着圆圈，手感好爽'
+      slogan: '每按一下气球变大一点超解压！'
     },
     {
       userId: 'seed_05',
-      nickname: '指尖节拍器',
-      score: 74,
-      splits: [7, 8, 7, 8, 7, 7, 8, 7, 7, 8],
+      nickname: '拇指节拍器',
+      score: 112,
+      splits: [11, 12, 11, 11, 11, 11, 12, 11, 11, 11],
       platform: 'web',
       updatedAt: now - 9 * 3600 * 1000,
-      slogan: '稳稳 74 下，准备冲击 S 级！'
+      slogan: '单手稳稳破百，准备冲击 300 爆破！'
     },
     {
       userId: 'seed_06',
       nickname: '可乐加冰块',
-      score: 65,
-      splits: [6, 7, 7, 6, 7, 6, 7, 6, 6, 7],
+      score: 84,
+      splits: [8, 9, 8, 9, 8, 9, 8, 9, 8, 8],
       platform: 'wechat',
       updatedAt: now - 28 * 3600 * 1000,
-      slogan: '单手大拇指极限，不服来战'
+      slogan: '10秒给气球打气，谁能打爆300下？'
     }
   ];
 

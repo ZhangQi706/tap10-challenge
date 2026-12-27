@@ -175,8 +175,8 @@ class PkManager {
       const elapsed = now - room.startAt;
       if (elapsed < 0 || elapsed > core.DURATION_MS + 150) return;
       if (player.score >= core.MAX_VALID_TAPS) return;
-      const delta = Math.max(1, Math.min(3, Math.floor(Number(msg.delta) || 1)));
-      if (now - player.lastTapAt < core.MIN_TAP_INTERVAL_MS * delta - 6) return;
+      const delta = Math.max(1, Math.min(5, Math.floor(Number(msg.delta) || 1)));
+      if (now - player.lastTapAt < core.MIN_TAP_INTERVAL_MS) return;
       const secIdx = Math.min(9, Math.max(0, Math.floor(elapsed / 1000)));
       if (player.splits[secIdx] + delta > core.MAX_SECOND_TAPS) return;
       player.lastTapAt = now;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>10秒挑战 · 大拇指手速比拼</title>
+  <title>10秒打气球 · 300下打爆挑战</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -12,18 +12,18 @@
     <header class="topbar" id="topbar">
       <div class="brand">
         <span class="brand-dot" aria-hidden="true"></span>
-        <span class="brand-name">10秒挑战</span>
+        <span class="brand-name">10秒打气球</span>
       </div>
       <div class="topbar-right">
         <button type="button" class="pill-btn" id="btnEditName">
-          <span id="displayNickname">小红薯选手</span>
+          <span id="displayNickname">小红薯打气手</span>
         </button>
         <span class="env-badge" id="envBadge">小红书小工具</span>
       </div>
     </header>
 
     <main class="viewport">
-      <!-- TAB 1: TAP CHALLENGE -->
+      <!-- TAB 1: BALLOON PUMP CHALLENGE -->
       <section class="tab-panel active" id="panel-play">
         <div class="shadow-banner hidden" id="shadowBanner">
           <div class="shadow-banner-top">
@@ -39,34 +39,73 @@
           </div>
         </div>
 
-        <div class="focal-stage">
-          <div class="timer-block">
-            <div class="timer-value" id="timerValue">10.00</div>
-            <div class="timer-unit">SECONDS</div>
-            <div class="timer-track">
-              <div class="timer-fill" id="timerFill" style="width: 100%"></div>
-            </div>
+        <div class="timer-strip">
+          <div class="timer-row">
+            <span class="timer-value" id="timerValue">10.00</span>
+            <span class="timer-sec">s</span>
+            <span class="burst-pill hidden" id="burstLiveBadge">💥 已打爆</span>
           </div>
-
-          <div class="counter-block">
-            <div class="tap-count" id="tapCount">0</div>
-            <div class="metrics-row">
-              <span id="cpsReadout">0.0 次/秒</span>
-              <span class="metric-sep">·</span>
-              <span id="bestReadout">最佳 0</span>
-              <span class="metric-sep">·</span>
-              <span id="myRankQuick">待上榜</span>
-            </div>
-            <div class="hint-line" id="hintLine">大拇指轻触下方圆圈，第 1 下即刻开始计时</div>
+          <div class="timer-track">
+            <div class="timer-fill" id="timerFill" style="width: 100%"></div>
           </div>
         </div>
 
-        <!-- Lower Ergonomic Thumb Zone (88px exact thumb pad) -->
+        <!-- Interactive Balloon Stage -->
+        <div class="balloon-stage">
+          <div class="balloon-rig">
+            <div class="balloon-scaler" id="balloonScaler" style="transform: scale(0.46);">
+              <div class="balloon-body" id="balloonBody">
+                <div class="balloon-shine"></div>
+                <div class="balloon-shine-sm"></div>
+                <div class="balloon-pct" id="balloonPct">0%</div>
+              </div>
+              <div class="balloon-knot"></div>
+              <div class="balloon-string" aria-hidden="true"></div>
+            </div>
+
+            <div class="burst-fx hidden" id="burstFx" aria-hidden="true">
+              <div class="burst-ring"></div>
+              <div class="shard s1"></div>
+              <div class="shard s2"></div>
+              <div class="shard s3"></div>
+              <div class="shard s4"></div>
+              <div class="shard s5"></div>
+              <div class="shard s6"></div>
+              <div class="shard s7"></div>
+              <div class="shard s8"></div>
+              <div class="burst-center">
+                <div class="burst-boom">💥 BOOM!</div>
+                <div class="burst-sub" id="burstTimeLabel">气球爆掉了！继续冲榜</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Score & Pressure -->
+        <div class="counter-block">
+          <div class="count-line">
+            <span class="tap-count" id="tapCount">0</span>
+            <span class="tap-target">/ 300</span>
+          </div>
+          <div class="pressure-track">
+            <div class="pressure-fill" id="pressureFill" style="width: 0%"></div>
+          </div>
+          <div class="metrics-row">
+            <span id="cpsReadout">0.0 下/秒</span>
+            <span class="metric-sep">·</span>
+            <span id="bestReadout">最佳 0</span>
+            <span class="metric-sep">·</span>
+            <span id="myRankQuick">待上榜</span>
+          </div>
+          <div class="hint-line" id="hintLine">每按一下气球变大一点，10秒内够 300 下就爆掉</div>
+        </div>
+
+        <!-- Lower Ergonomic Thumb Pump Zone (88px exact thumb pad) -->
         <div class="thumb-stage">
           <div class="thumb-anchor pos-right" id="thumbAnchor">
             <div class="tap-halo" id="tapHalo" aria-hidden="true"></div>
-            <button type="button" class="thumb-circle" id="tapButton" aria-label="点击计数圆圈">
-              <span id="tapButtonLabel">点</span>
+            <button type="button" class="thumb-circle" id="tapButton" aria-label="给气球打气">
+              <span id="tapButtonLabel">打气</span>
             </button>
           </div>
 
@@ -81,7 +120,7 @@
         </div>
       </section>
 
-      <!-- TAB 2: PK (Pass-and-Play 1v1 + Challenge Code Shadow PK) -->
+      <!-- TAB 2: PK -->
       <section class="tab-panel" id="panel-pk">
         <div class="sub-tabs" id="pkSubTabs">
           <button type="button" class="sub-tab active" data-pkmode="code">挑战码 / 影子PK</button>
@@ -92,19 +131,19 @@
           <div class="card">
             <label class="field-label" for="inputCode">粘贴小红书评论区挑战码（整段文字可直接粘贴）</label>
             <div class="input-row">
-              <input type="text" id="inputCode" class="text-input" placeholder="如 T10-86-8998998989-4F">
+              <input type="text" id="inputCode" class="text-input" placeholder="如 T10-305-...">
               <button type="button" class="btn-dark" id="btnStartCodePk">迎战</button>
             </div>
           </div>
 
-          <div class="sec-heading">段位影子擂台</div>
+          <div class="sec-heading">打气段位擂台</div>
           <div class="list-stack" id="presetList"></div>
         </div>
 
         <div class="pk-pane hidden" id="pkDuoPane">
           <div class="card">
-            <div class="card-title">同机双人接力 1v1</div>
-            <div class="card-desc">A 选手先点 10 秒锁定真实节奏，随后把手机递给 B 选手同屏影子竞速，直接生成双人对决海报发小红书！</div>
+            <div class="card-title">同机双人接力打气 1v1</div>
+            <div class="card-desc">A 选手先打 10 秒锁定气球膨胀节奏，随后把手机递给 B 选手同屏影子竞速，直接生成双人对决海报发小红书！</div>
             <div class="duo-grid">
               <div class="duo-box">
                 <span class="duo-tag">1P 选手</span>
@@ -115,8 +154,8 @@
                 <strong class="duo-val" id="duoP2Score">--</strong>
               </div>
             </div>
-            <div class="duo-status" id="duoStatusText">点击下方开始，1P 先手挑战 10 秒</div>
-            <button type="button" class="btn-primary full" id="btnStartDuo">开始 1P 挑战</button>
+            <div class="duo-status" id="duoStatusText">点击下方开始，1P 先手打气 10 秒</div>
+            <button type="button" class="btn-primary full" id="btnStartDuo">开始 1P 打气</button>
           </div>
         </div>
       </section>
@@ -132,7 +171,7 @@
 
         <div class="my-rank-card">
           <div>
-            <div class="my-rank-label">小红书榜单排名</div>
+            <div class="my-rank-label">小红书榜单排名（满 300 下爆破）</div>
             <div class="my-rank-val" id="myRankSummary">在小红书 App 内自动同步榜单</div>
           </div>
           <div class="my-rank-right">
@@ -142,7 +181,7 @@
         </div>
 
         <div class="rank-toolbar">
-          <span class="rank-note" id="rankStatusNote">按单局最佳手速排名</span>
+          <span class="rank-note" id="rankStatusNote">按单局最佳打气数排名</span>
           <button type="button" class="mini-btn" id="btnRefreshRank">刷新榜单</button>
         </div>
 
@@ -153,11 +192,11 @@
       <section class="tab-panel" id="panel-community">
         <div class="card">
           <div class="card-title">晒战绩 · 小红书社区约战</div>
-          <div class="card-desc">一键将你的 10 秒战绩海报与挑战码发到小红书笔记或评论区，让薯友复制挑战码与你的真实手速节奏比拼！</div>
+          <div class="card-desc">一键将你的气球打气海报与挑战码发到小红书笔记或评论区，看评论区谁能在 10 秒内打爆 300 下气球！</div>
 
           <div class="my-code-box">
             <span class="my-code-label">我的最新挑战码</span>
-            <strong class="my-code-val" id="communityCodeVal">先完成一局 10 秒挑战</strong>
+            <strong class="my-code-val" id="communityCodeVal">先完成一局 10 秒打气</strong>
           </div>
 
           <div class="slogan-chips" id="sloganChips"></div>
@@ -172,7 +211,7 @@
 
         <div class="card">
           <div class="card-head-row">
-            <div class="card-title sm">我的战绩记录</div>
+            <div class="card-title sm">我的打气记录</div>
             <button type="button" class="mini-btn" id="btnSyncCloud">云端同步</button>
           </div>
           <div class="card-desc sm" id="cloudSyncHint">支持小红书同账号跨设备恢复历史战绩</div>
@@ -185,7 +224,7 @@
     <nav class="tabbar" id="tabbar" aria-label="主导航">
       <button type="button" class="tab-item active" data-tab="play">
         <span class="tab-icon" aria-hidden="true">●</span>
-        <span>挑战</span>
+        <span>打气</span>
       </button>
       <button type="button" class="tab-item" data-tab="pk">
         <span class="tab-icon" aria-hidden="true">⚡</span>
@@ -205,26 +244,27 @@
     <div class="sheet-backdrop hidden" id="resultSheet">
       <div class="sheet-card">
         <div class="sheet-header">
-          <span class="tier-pill" id="resTierPill">S · 闪电残影</span>
+          <span class="tier-pill" id="resTierPill">S · 疾风打气王</span>
           <span class="pb-pill hidden" id="resPbPill">新纪录</span>
           <button type="button" class="icon-close" id="btnCloseResult" aria-label="关闭">×</button>
         </div>
 
+        <div class="res-burst-banner" id="resBurstBanner">气球膨胀至 0% · 距打爆还差 300 下</div>
         <div class="res-pk-banner hidden" id="resPkBanner"></div>
 
         <div class="res-score-row">
           <span class="res-score" id="resScore">0</span>
-          <span class="res-unit">下 / 10秒</span>
+          <span class="res-unit">/ 300 下</span>
         </div>
 
         <div class="res-stats-grid">
           <div class="res-stat">
             <span class="res-stat-val" id="resCps">0.0</span>
-            <span class="res-stat-lbl">均速 次/秒</span>
+            <span class="res-stat-lbl">均速 下/秒</span>
           </div>
           <div class="res-stat">
             <span class="res-stat-val" id="resPeak">0</span>
-            <span class="res-stat-lbl">峰值 次/秒</span>
+            <span class="res-stat-lbl">峰值 下/秒</span>
           </div>
           <div class="res-stat">
             <span class="res-stat-val" id="resSyncState">待提交</span>
@@ -234,13 +274,13 @@
 
         <div class="sparkline-card">
           <div class="sparkline-head">
-            <span>每秒手速曲线</span>
-            <span id="resRhythmTag">稳如节拍器</span>
+            <span>每秒打气节奏</span>
+            <span id="resRhythmTag">稳压打气手</span>
           </div>
           <div class="sparkline-bars" id="resSparkline"></div>
         </div>
 
-        <button type="button" class="btn-primary full" id="btnPlayAgain">再来 10 秒</button>
+        <button type="button" class="btn-primary full" id="btnPlayAgain">换个新气球再来</button>
         <div class="res-sub-actions">
           <button type="button" class="btn-secondary" id="btnResComment">发评论区</button>
           <button type="button" class="btn-secondary" id="btnResNote">发笔记</button>
@@ -265,7 +305,7 @@
     <div class="sheet-backdrop hidden" id="posterModal">
       <div class="sheet-card poster-sheet">
         <div class="sheet-header">
-          <strong>战绩约战海报</strong>
+          <strong>打气战绩海报</strong>
           <button type="button" class="icon-close" id="btnClosePoster" aria-label="关闭">×</button>
         </div>
         <canvas id="posterCanvas" width="750" height="1000" class="poster-canvas"></canvas>

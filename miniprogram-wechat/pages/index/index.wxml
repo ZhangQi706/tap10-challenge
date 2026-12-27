@@ -4,7 +4,7 @@
     <view class="topbar-inner" style="padding-right: 210rpx;">
       <view class="brand" bindtap="openAbout">
         <view class="brand-dot"></view>
-        <text class="brand-name">10秒挑战</text>
+        <text class="brand-name">10秒打气球</text>
       </view>
       <view class="topbar-pills">
         <view class="pill-btn" bindtap="openNameModal">
@@ -20,7 +20,7 @@
 
   <!-- Main Viewport -->
   <view class="viewport">
-    <!-- TAB 1: TAP CHALLENGE -->
+    <!-- TAB 1: BALLOON PUMP CHALLENGE -->
     <view class="panel play-panel" wx:if="{{activeTab === 'play'}}">
       <view class="shadow-banner" wx:if="{{shadowOpponent}}">
         <view class="shadow-head">
@@ -36,29 +36,70 @@
         </view>
       </view>
 
-      <view class="focal-stage">
-        <view class="timer-box">
+      <!-- Compact Timer Strip -->
+      <view class="timer-strip">
+        <view class="timer-row">
           <text class="timer-val {{timerUrgent ? 'urgent' : ''}}">{{timerText}}</text>
-          <text class="timer-unit">SECONDS</text>
-          <view class="timer-track">
-            <view class="timer-fill {{timerUrgent ? 'urgent' : ''}}" style="width: {{timerPct}}%;"></view>
-          </view>
+          <text class="timer-sec">s</text>
+          <text class="burst-pill" wx:if="{{balloonBurst}}">💥 已打爆</text>
         </view>
-
-        <view class="counter-box">
-          <text class="tap-count {{tapPop ? 'pop' : ''}}">{{taps}}</text>
-          <view class="metrics-row">
-            <text>{{cpsText}} 次/秒</text>
-            <text class="sep">·</text>
-            <text>最佳 {{bestScore}}</text>
-            <text class="sep">·</text>
-            <text>{{myRank ? ('总榜 #' + myRank) : '未上榜'}}</text>
-          </view>
-          <text class="hint-line">{{hintText}}</text>
+        <view class="timer-track">
+          <view class="timer-fill {{timerUrgent ? 'urgent' : ''}}" style="width: {{timerPct}}%;"></view>
         </view>
       </view>
 
-      <!-- Ergonomic Thumb Zone -->
+      <!-- Interactive Growing Balloon Stage -->
+      <view class="balloon-stage">
+        <view class="balloon-rig">
+          <view class="balloon-scaler" wx:if="{{!balloonBurst}}" style="transform: scale({{balloonScale}});">
+            <view class="balloon-body danger-{{balloonDanger}}">
+              <view class="balloon-shine"></view>
+              <view class="balloon-shine-sm"></view>
+              <text class="balloon-pct">{{balloonPct}}%</text>
+            </view>
+            <view class="balloon-knot"></view>
+            <view class="balloon-string"></view>
+          </view>
+
+          <!-- Burst Explosion VFX -->
+          <view class="burst-fx" wx:if="{{balloonBurst}}">
+            <view class="burst-ring"></view>
+            <view class="shard s1"></view>
+            <view class="shard s2"></view>
+            <view class="shard s3"></view>
+            <view class="shard s4"></view>
+            <view class="shard s5"></view>
+            <view class="shard s6"></view>
+            <view class="shard s7"></view>
+            <view class="shard s8"></view>
+            <view class="burst-center">
+              <text class="burst-boom">💥 BOOM!</text>
+              <text class="burst-sub">{{burstTimeText}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- Score & Pressure Gauge -->
+      <view class="counter-box">
+        <view class="count-line">
+          <text class="tap-count {{tapPop ? 'pop' : ''}}">{{taps}}</text>
+          <text class="tap-target">/ 300</text>
+        </view>
+        <view class="pressure-track">
+          <view class="pressure-fill" style="width: {{balloonPct}}%;"></view>
+        </view>
+        <view class="metrics-row">
+          <text>{{cpsText}} 下/秒</text>
+          <text class="sep">·</text>
+          <text>最佳 {{bestScore}}</text>
+          <text class="sep">·</text>
+          <text>{{myRank ? ('总榜 #' + myRank) : '未上榜'}}</text>
+        </view>
+        <text class="hint-line">{{hintText}}</text>
+      </view>
+
+      <!-- Ergonomic Lower Thumb Pump Zone (176rpx = exact thumb pad) -->
       <view class="thumb-stage">
         <view class="thumb-anchor pos-{{thumbPos}}">
           <view class="tap-halo {{tapPop ? 'pulse' : ''}}"></view>
@@ -68,7 +109,7 @@
             catchtouchend="onSoloTapEnd"
             catchtouchcancel="onSoloTapEnd"
           >
-            <text class="thumb-label">{{runStatus === 'running' ? '冲' : '点'}}</text>
+            <text class="thumb-label">{{balloonBurst ? '冲榜' : (runStatus === 'running' ? '充气' : '打气')}}</text>
           </view>
         </view>
 
@@ -92,12 +133,11 @@
         <view class="sub-tab {{pkTab === 'shadow' ? 'active' : ''}}" data-mode="shadow" bindtap="switchPkTab">挑战码 / 影子PK</view>
       </view>
 
-      <!-- Live WebSocket PK -->
       <view class="pk-body" wx:if="{{pkTab === 'live' && !isCloudMode}}">
         <view wx:if="{{pkView === 'lobby'}}">
           <view class="card">
-            <view class="card-title">10 秒实时手速对决</view>
-            <view class="card-desc">创建 4 位房号邀请微信好友，或随机匹配在线对手同步竞速</view>
+            <view class="card-title">10 秒双人气球打气对决</view>
+            <view class="card-desc">创建 4 位房号邀请微信好友，或随机匹配在线对手，看谁先打爆 300 下气球！</view>
             <button class="btn-primary mt-24" bindtap="onQuickMatch">一键随机匹配</button>
             <button class="btn-secondary mt-16" bindtap="onCreateRoom">创建好友房间</button>
           </view>
@@ -128,6 +168,10 @@
 
           <view class="vs-card">
             <view class="vs-side">
+              <view class="mini-balloon-box">
+                <view class="mini-balloon me" wx:if="{{!pkMeBurst}}" style="transform: scale({{pkMeScale}});"></view>
+                <text class="mini-boom" wx:if="{{pkMeBurst}}">💥</text>
+              </view>
               <text class="vs-name">{{pkMeName}}</text>
               <text class="vs-score me">{{pkMeScore}}</text>
               <text class="vs-state">{{pkMeState}}</text>
@@ -137,6 +181,10 @@
               <text class="vs-tag">{{pkStatusLabel}}</text>
             </view>
             <view class="vs-side">
+              <view class="mini-balloon-box">
+                <view class="mini-balloon opp" wx:if="{{!pkOppBurst}}" style="transform: scale({{pkOppScale}});"></view>
+                <text class="mini-boom" wx:if="{{pkOppBurst}}">💥</text>
+              </view>
               <text class="vs-name">{{pkOppName}}</text>
               <text class="vs-score">{{pkOppScore}}</text>
               <text class="vs-state">{{pkOppState}}</text>
@@ -167,17 +215,16 @@
         </view>
       </view>
 
-      <!-- Shadow / Code PK -->
       <scroll-view scroll-y class="scroll-list" wx:if="{{pkTab === 'shadow' || isCloudMode}}">
         <view class="card">
           <view class="field-label">粘贴好友挑战码（或整条约战文案）</view>
           <view class="input-row">
-            <input class="input" placeholder="如 T10-88-9999899899-XX" value="{{challengeCodeInput}}" bindinput="onChallengeCodeInput" />
+            <input class="input" placeholder="如 T10-305-..." value="{{challengeCodeInput}}" bindinput="onChallengeCodeInput" />
             <button class="btn-dark" bindtap="onStartCodePk">迎战</button>
           </view>
         </view>
 
-        <view class="sec-heading">段位影子擂台</view>
+        <view class="sec-heading">打气段位擂台</view>
         <view class="list-card" wx:for="{{shadowPresets}}" wx:key="id">
           <view class="rank-left">
             <view class="rank-num" style="background: {{item.tierBg}}; color: {{item.tierColor}};">{{item.badge}}</view>
@@ -204,7 +251,7 @@
 
       <view class="my-rank-card">
         <view>
-          <text class="my-rank-label">我的联网排名</text>
+          <text class="my-rank-label">我的联网排名（满 300 下爆破）</text>
           <text class="my-rank-val">{{myRankSummary}}</text>
         </view>
         <view class="my-rank-right">
@@ -214,7 +261,7 @@
       </view>
 
       <scroll-view scroll-y class="scroll-list">
-        <view class="empty-tip" wx:if="{{rankList.length === 0}}">本期还没有人上榜，快去抢占榜一！</view>
+        <view class="empty-tip" wx:if="{{rankList.length === 0}}">本期还没有人上榜，快去打爆气球抢占榜一！</view>
         <view class="list-card {{item.isMe ? 'is-me' : ''}}" wx:for="{{rankList}}" wx:key="userId">
           <view class="rank-left">
             <view class="rank-num {{item.topCls}}">{{item.rank}}</view>
@@ -223,7 +270,7 @@
                 <text class="rank-name">{{item.nickname}}</text>
                 <text class="tier-tag" style="background: {{item.tier.bg}}; color: {{item.tier.color}};">{{item.tier.grade}}</text>
               </view>
-              <text class="rank-sub">{{item.cps}} 次/秒 · {{item.timeAgo}}</text>
+              <text class="rank-sub">{{item.burstTag}}{{item.cps}} 下/秒 · {{item.timeAgo}}</text>
             </view>
           </view>
           <view class="rank-right">
@@ -245,7 +292,7 @@
           wx:if="{{!auditSafeMode}}"
           class="input"
           maxlength="60"
-          placeholder="写一句挑战宣言，或点选下方快捷话术…"
+          placeholder="写一句打气宣言，或点选下方快捷话术…"
           value="{{postDraft}}"
           bindinput="onPostDraftInput"
         />
@@ -264,7 +311,7 @@
       </view>
 
       <scroll-view scroll-y class="scroll-list">
-        <view class="empty-tip" wx:if="{{posts.length === 0}}">社区还没有动态，快去挑战后晒出第一份战绩！</view>
+        <view class="empty-tip" wx:if="{{posts.length === 0}}">社区还没有动态，快去打气后晒出第一份战绩！</view>
         <view class="feed-card" wx:for="{{posts}}" wx:key="id">
           <view class="feed-head">
             <view class="feed-author">
@@ -274,7 +321,7 @@
                 <text class="feed-time">{{item.timeAgo}}</text>
               </view>
             </view>
-            <text class="feed-score" style="background: {{item.tier.bg}}; color: {{item.tier.color}};">{{item.score}} 下 · {{item.tier.grade}}</text>
+            <text class="feed-score" style="background: {{item.tier.bg}}; color: {{item.tier.color}};">{{item.burstIcon}}{{item.score}} 下 · {{item.tier.grade}}</text>
           </view>
           <text class="feed-text">{{item.text}}</text>
           <view class="feed-bars">
@@ -295,7 +342,7 @@
   <view class="tabbar" style="padding-bottom: {{safeBottom}}px;">
     <view class="tab-item {{activeTab === 'play' ? 'active' : ''}}" data-tab="play" bindtap="onSwitchTab">
       <text class="tab-icon">●</text>
-      <text class="tab-txt">挑战</text>
+      <text class="tab-txt">打气</text>
     </view>
     <view class="tab-item {{activeTab === 'pk' ? 'active' : ''}}" data-tab="pk" bindtap="onSwitchTab">
       <text class="tab-icon">⚡</text>
@@ -320,21 +367,22 @@
         <view class="close-dot" bindtap="onCloseResult">×</view>
       </view>
 
+      <view class="res-burst-banner {{lastRun.burst ? 'popped' : ''}}">{{lastRun.burstSummary}}</view>
       <view class="res-pk-banner" wx:if="{{lastRun.pkSummary}}">{{lastRun.pkSummary}}</view>
 
       <view class="res-score-row">
         <text class="res-score">{{lastRun.score}}</text>
-        <text class="res-unit">下 / 10秒</text>
+        <text class="res-unit">/ 300 下</text>
       </view>
 
       <view class="res-grid">
         <view class="res-stat">
           <text class="res-stat-val">{{lastRun.analysis.cps}}</text>
-          <text class="res-stat-lbl">均速 次/秒</text>
+          <text class="res-stat-lbl">均速 下/秒</text>
         </view>
         <view class="res-stat">
           <text class="res-stat-val">{{lastRun.analysis.peakCps}}</text>
-          <text class="res-stat-lbl">峰值 次/秒</text>
+          <text class="res-stat-lbl">峰值 下/秒</text>
         </view>
         <view class="res-stat">
           <text class="res-stat-val">{{lastRun.rankText}}</text>
@@ -344,7 +392,7 @@
 
       <view class="spark-card">
         <view class="spark-head">
-          <text>每秒手速曲线</text>
+          <text>每秒打气节奏</text>
           <text>{{lastRun.analysis.rhythmTag}}</text>
         </view>
         <view class="spark-bars">
@@ -355,7 +403,7 @@
         </view>
       </view>
 
-      <button class="btn-primary" bindtap="onPlayAgain">再来 10 秒</button>
+      <button class="btn-primary" bindtap="onPlayAgain">换个新气球再来</button>
       <view class="sub-actions">
         <button class="btn-secondary sub-btn" bindtap="onResultToCommunity">发社区</button>
         <button class="btn-secondary sub-btn" bindtap="onCopyMyChallengeCode">挑战码</button>
