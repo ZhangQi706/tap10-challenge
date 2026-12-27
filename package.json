@@ -1,0 +1,17 @@
+{
+  "name": "tap10-challenge",
+  "version": "1.0.0",
+  "description": "十秒极速连点（Tap10）：大拇指热区竖屏手速挑战 · 微信小程序 + 小红书小工具 + H5 试玩 + 实时联机排行/社区/PK服务端 + 微信云开发",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "sync": "node scripts/sync-shared.js",
+    "build:xhs": "node scripts/build-xhs-zip.js",
+    "verify": "node scripts/verify-all.js",
+    "test": "node --test tests/*.test.js",
+    "build": "npm run sync && npm run build:xhs && npm run verify"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

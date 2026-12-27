@@ -1,0 +1,15 @@
+.git/
+.gitignore
+.env*
+.venv/
+venv/
+__pycache__/
+*.pyc
+coverage/
+tests/
+miniprogram-wechat/
+minitool-xhs/
+cloudfunctions/
+dist/
+*.zip
+*.md

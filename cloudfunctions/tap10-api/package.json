@@ -1,0 +1,9 @@
+{
+  "name": "tap10-api",
+  "version": "1.0.0",
+  "description": "十秒挑战（Tap10）微信云开发云函数：排行榜、社区打卡（含微信内容安全校验）、好友约战挑战",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

@@ -1,0 +1,378 @@
+<view class="shell {{runStatus === 'running' || pkStatus === 'playing' ? 'running-mode' : ''}}">
+  <!-- Capsule-safe minimal header -->
+  <view class="topbar" style="padding-top: {{safeTop}}px;">
+    <view class="topbar-inner" style="padding-right: 210rpx;">
+      <view class="brand" bindtap="openAbout">
+        <view class="brand-dot"></view>
+        <text class="brand-name">10秒挑战</text>
+      </view>
+      <view class="topbar-pills">
+        <view class="pill-btn" bindtap="openNameModal">
+          <text class="pill-txt">{{nickname}}</text>
+        </view>
+        <view class="online-pill" wx:if="{{!isCloudMode}}">
+          <view class="online-dot"></view>
+          <text>{{onlineCount}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Main Viewport -->
+  <view class="viewport">
+    <!-- TAB 1: TAP CHALLENGE -->
+    <view class="panel play-panel" wx:if="{{activeTab === 'play'}}">
+      <view class="shadow-banner" wx:if="{{shadowOpponent}}">
+        <view class="shadow-head">
+          <text class="shadow-title">影子比拼 · {{shadowOpponent.nickname}} ({{shadowOpponent.score}}下)</text>
+          <view class="close-dot" bindtap="exitShadow">×</view>
+        </view>
+        <view class="duel-row">
+          <text class="duel-num me">{{taps}}</text>
+          <view class="duel-track">
+            <view class="duel-fill" style="width: {{shadowBarPct}}%;"></view>
+          </view>
+          <text class="duel-num opp">{{shadowOppNow}}</text>
+        </view>
+      </view>
+
+      <view class="focal-stage">
+        <view class="timer-box">
+          <text class="timer-val {{timerUrgent ? 'urgent' : ''}}">{{timerText}}</text>
+          <text class="timer-unit">SECONDS</text>
+          <view class="timer-track">
+            <view class="timer-fill {{timerUrgent ? 'urgent' : ''}}" style="width: {{timerPct}}%;"></view>
+          </view>
+        </view>
+
+        <view class="counter-box">
+          <text class="tap-count {{tapPop ? 'pop' : ''}}">{{taps}}</text>
+          <view class="metrics-row">
+            <text>{{cpsText}} 次/秒</text>
+            <text class="sep">·</text>
+            <text>最佳 {{bestScore}}</text>
+            <text class="sep">·</text>
+            <text>{{myRank ? ('总榜 #' + myRank) : '未上榜'}}</text>
+          </view>
+          <text class="hint-line">{{hintText}}</text>
+        </view>
+      </view>
+
+      <!-- Ergonomic Thumb Zone -->
+      <view class="thumb-stage">
+        <view class="thumb-anchor pos-{{thumbPos}}">
+          <view class="tap-halo {{tapPop ? 'pulse' : ''}}"></view>
+          <view
+            class="thumb-circle {{tapPressed ? 'pressed' : ''}}"
+            catchtouchstart="onSoloTapStart"
+            catchtouchend="onSoloTapEnd"
+            catchtouchcancel="onSoloTapEnd"
+          >
+            <text class="thumb-label">{{runStatus === 'running' ? '冲' : '点'}}</text>
+          </view>
+        </view>
+
+        <view class="thumb-controls">
+          <view class="pos-switch">
+            <view class="pos-btn {{thumbPos === 'left' ? 'active' : ''}}" data-pos="left" bindtap="setThumbPos">左手</view>
+            <view class="pos-btn {{thumbPos === 'center' ? 'active' : ''}}" data-pos="center" bindtap="setThumbPos">居中</view>
+            <view class="pos-btn {{thumbPos === 'right' ? 'active' : ''}}" data-pos="right" bindtap="setThumbPos">右手</view>
+          </view>
+          <view class="haptic-btn {{hapticOn ? 'active' : ''}}" bindtap="toggleHaptic">
+            {{hapticOn ? '震动 开' : '震动 关'}}
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <!-- TAB 2: PK -->
+    <view class="panel" wx:if="{{activeTab === 'pk'}}">
+      <view class="sub-tabs">
+        <view class="sub-tab {{pkTab === 'live' ? 'active' : ''}}" data-mode="live" bindtap="switchPkTab" wx:if="{{!isCloudMode}}">实时联机 1v1</view>
+        <view class="sub-tab {{pkTab === 'shadow' ? 'active' : ''}}" data-mode="shadow" bindtap="switchPkTab">挑战码 / 影子PK</view>
+      </view>
+
+      <!-- Live WebSocket PK -->
+      <view class="pk-body" wx:if="{{pkTab === 'live' && !isCloudMode}}">
+        <view wx:if="{{pkView === 'lobby'}}">
+          <view class="card">
+            <view class="card-title">10 秒实时手速对决</view>
+            <view class="card-desc">创建 4 位房号邀请微信好友，或随机匹配在线对手同步竞速</view>
+            <button class="btn-primary mt-24" bindtap="onQuickMatch">一键随机匹配</button>
+            <button class="btn-secondary mt-16" bindtap="onCreateRoom">创建好友房间</button>
+          </view>
+          <view class="card">
+            <view class="field-label">输入好友 4 位房间号</view>
+            <view class="input-row">
+              <input class="input code-input" type="number" maxlength="4" placeholder="例如 4829" value="{{joinCode}}" bindinput="onJoinCodeInput" />
+              <button class="btn-dark" bindtap="onJoinRoom">加入</button>
+            </view>
+          </view>
+        </view>
+
+        <view class="matching-box" wx:if="{{pkView === 'matching'}}">
+          <view class="pulse-dot"></view>
+          <text class="matching-title">正在匹配在线对手…</text>
+          <text class="matching-sub">已连入实时大厅，有对手进入后将自动倒计时开战</text>
+          <button class="btn-secondary mt-24" bindtap="onCancelMatch">取消匹配</button>
+        </view>
+
+        <view class="pk-arena" wx:if="{{pkView === 'arena'}}">
+          <view class="room-bar">
+            <view class="room-badge">房号 <text class="room-code-txt">{{pkRoomCode}}</text></view>
+            <view class="room-ops">
+              <button class="mini-btn" open-type="share">邀微信好友</button>
+              <view class="mini-btn ghost" bindtap="onLeaveRoom">退出</view>
+            </view>
+          </view>
+
+          <view class="vs-card">
+            <view class="vs-side">
+              <text class="vs-name">{{pkMeName}}</text>
+              <text class="vs-score me">{{pkMeScore}}</text>
+              <text class="vs-state">{{pkMeState}}</text>
+            </view>
+            <view class="vs-mid">
+              <text class="vs-timer">{{pkTimerText}}</text>
+              <text class="vs-tag">{{pkStatusLabel}}</text>
+            </view>
+            <view class="vs-side">
+              <text class="vs-name">{{pkOppName}}</text>
+              <text class="vs-score">{{pkOppScore}}</text>
+              <text class="vs-state">{{pkOppState}}</text>
+            </view>
+          </view>
+
+          <view class="duel-track large">
+            <view class="duel-fill" style="width: {{pkBarPct}}%;"></view>
+          </view>
+
+          <view class="pk-ctrl" wx:if="{{pkStatus === 'waiting' || pkStatus === 'finished'}}">
+            <button class="btn-primary" disabled="{{pkReadyDisabled}}" bindtap="onPkReady">{{pkReadyBtnText}}</button>
+          </view>
+
+          <view class="thumb-stage">
+            <view class="thumb-anchor pos-{{thumbPos}}">
+              <view class="tap-halo {{pkPop ? 'pulse' : ''}}"></view>
+              <view
+                class="thumb-circle {{pkStatus !== 'playing' ? 'disabled' : ''}} {{pkPressed ? 'pressed' : ''}}"
+                catchtouchstart="onPkTapStart"
+                catchtouchend="onPkTapEnd"
+                catchtouchcancel="onPkTapEnd"
+              >
+                <text class="thumb-label">{{pkCircleLabel}}</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- Shadow / Code PK -->
+      <scroll-view scroll-y class="scroll-list" wx:if="{{pkTab === 'shadow' || isCloudMode}}">
+        <view class="card">
+          <view class="field-label">粘贴好友挑战码（或整条约战文案）</view>
+          <view class="input-row">
+            <input class="input" placeholder="如 T10-88-9999899899-XX" value="{{challengeCodeInput}}" bindinput="onChallengeCodeInput" />
+            <button class="btn-dark" bindtap="onStartCodePk">迎战</button>
+          </view>
+        </view>
+
+        <view class="sec-heading">段位影子擂台</view>
+        <view class="list-card" wx:for="{{shadowPresets}}" wx:key="id">
+          <view class="rank-left">
+            <view class="rank-num" style="background: {{item.tierBg}}; color: {{item.tierColor}};">{{item.badge}}</view>
+            <view class="rank-info">
+              <text class="rank-name">{{item.nickname}}</text>
+              <text class="rank-sub">{{item.slogan}}</text>
+            </view>
+          </view>
+          <view class="rank-right">
+            <text class="rank-score">{{item.score}}</text>
+            <view class="pk-mini-btn" data-idx="{{index}}" bindtap="onStartPresetPk">挑战</view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- TAB 3: LEADERBOARD -->
+    <view class="panel" wx:if="{{activeTab === 'rank'}}">
+      <view class="sub-tabs">
+        <view class="sub-tab {{rankPeriod === 'day' ? 'active' : ''}}" data-period="day" bindtap="onSwitchRankPeriod">今日榜</view>
+        <view class="sub-tab {{rankPeriod === 'week' ? 'active' : ''}}" data-period="week" bindtap="onSwitchRankPeriod">本周榜</view>
+        <view class="sub-tab {{rankPeriod === 'all' ? 'active' : ''}}" data-period="all" bindtap="onSwitchRankPeriod">总榜</view>
+      </view>
+
+      <view class="my-rank-card">
+        <view>
+          <text class="my-rank-label">我的联网排名</text>
+          <text class="my-rank-val">{{myRankSummary}}</text>
+        </view>
+        <view class="my-rank-right">
+          <text class="my-rank-score">{{myPeriodBest}}</text>
+          <text class="my-rank-unit">下</text>
+        </view>
+      </view>
+
+      <scroll-view scroll-y class="scroll-list">
+        <view class="empty-tip" wx:if="{{rankList.length === 0}}">本期还没有人上榜，快去抢占榜一！</view>
+        <view class="list-card {{item.isMe ? 'is-me' : ''}}" wx:for="{{rankList}}" wx:key="userId">
+          <view class="rank-left">
+            <view class="rank-num {{item.topCls}}">{{item.rank}}</view>
+            <view class="rank-info">
+              <view class="name-line">
+                <text class="rank-name">{{item.nickname}}</text>
+                <text class="tier-tag" style="background: {{item.tier.bg}}; color: {{item.tier.color}};">{{item.tier.grade}}</text>
+              </view>
+              <text class="rank-sub">{{item.cps}} 次/秒 · {{item.timeAgo}}</text>
+            </view>
+          </view>
+          <view class="rank-right">
+            <text class="rank-score">{{item.score}}</text>
+            <view class="pk-mini-btn" wx:if="{{!item.isMe}}" data-idx="{{index}}" bindtap="onPkFromRank">比拼</view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- TAB 4: COMMUNITY -->
+    <view class="panel" wx:if="{{activeTab === 'community'}}">
+      <view class="card composer-card">
+        <view class="composer-top">
+          <text class="composer-badge">{{composerTag}}</text>
+          <view class="btn-primary-sm" bindtap="onPublishPost">晒战绩</view>
+        </view>
+        <input
+          wx:if="{{!auditSafeMode}}"
+          class="input"
+          maxlength="60"
+          placeholder="写一句挑战宣言，或点选下方快捷话术…"
+          value="{{postDraft}}"
+          bindinput="onPostDraftInput"
+        />
+        <view class="safe-slogan-box" wx:if="{{auditSafeMode}}">
+          <text class="safe-slogan-label">已选宣言：{{postDraft}}</text>
+        </view>
+        <view class="chips">
+          <view
+            class="chip {{postDraft === item ? 'selected' : ''}}"
+            wx:for="{{presetSlogans}}"
+            wx:key="*this"
+            data-text="{{item}}"
+            bindtap="onPickSlogan"
+          >{{item}}</view>
+        </view>
+      </view>
+
+      <scroll-view scroll-y class="scroll-list">
+        <view class="empty-tip" wx:if="{{posts.length === 0}}">社区还没有动态，快去挑战后晒出第一份战绩！</view>
+        <view class="feed-card" wx:for="{{posts}}" wx:key="id">
+          <view class="feed-head">
+            <view class="feed-author">
+              <view class="avatar">{{item.initial}}</view>
+              <view>
+                <text class="feed-name">{{item.nickname}}</text>
+                <text class="feed-time">{{item.timeAgo}}</text>
+              </view>
+            </view>
+            <text class="feed-score" style="background: {{item.tier.bg}}; color: {{item.tier.color}};">{{item.score}} 下 · {{item.tier.grade}}</text>
+          </view>
+          <text class="feed-text">{{item.text}}</text>
+          <view class="feed-bars">
+            <view class="feed-bar {{bar.isPeak ? 'peak' : ''}}" wx:for="{{item.bars}}" wx:for-item="bar" wx:key="idx" style="height: {{bar.h}}rpx;"></view>
+          </view>
+          <view class="feed-foot">
+            <view class="like-btn {{item.liked ? 'liked' : ''}}" data-id="{{item.id}}" bindtap="onToggleLike">
+              {{item.liked ? '♥' : '♡'}} {{item.likes}}
+            </view>
+            <view class="pk-mini-btn" data-idx="{{index}}" bindtap="onPkFromPost">⚡ 迎战TA</view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+
+  <!-- Minimal Bottom Tab Bar -->
+  <view class="tabbar" style="padding-bottom: {{safeBottom}}px;">
+    <view class="tab-item {{activeTab === 'play' ? 'active' : ''}}" data-tab="play" bindtap="onSwitchTab">
+      <text class="tab-icon">●</text>
+      <text class="tab-txt">挑战</text>
+    </view>
+    <view class="tab-item {{activeTab === 'pk' ? 'active' : ''}}" data-tab="pk" bindtap="onSwitchTab">
+      <text class="tab-icon">⚡</text>
+      <text class="tab-txt">比拼</text>
+    </view>
+    <view class="tab-item {{activeTab === 'rank' ? 'active' : ''}}" data-tab="rank" bindtap="onSwitchTab">
+      <text class="tab-icon">▲</text>
+      <text class="tab-txt">排行</text>
+    </view>
+    <view class="tab-item {{activeTab === 'community' ? 'active' : ''}}" data-tab="community" bindtap="onSwitchTab">
+      <text class="tab-icon">◎</text>
+      <text class="tab-txt">社区</text>
+    </view>
+  </view>
+
+  <!-- Result Sheet Modal -->
+  <view class="sheet-mask" wx:if="{{showResult}}">
+    <view class="sheet-card" style="padding-bottom: {{safeBottom + 24}}px;">
+      <view class="sheet-head">
+        <text class="tier-pill" style="background: {{lastRun.tier.bg}}; color: {{lastRun.tier.color}};">{{lastRun.tier.grade}} · {{lastRun.tier.title}}</text>
+        <text class="pb-pill" wx:if="{{lastRun.isNewBest}}">新纪录</text>
+        <view class="close-dot" bindtap="onCloseResult">×</view>
+      </view>
+
+      <view class="res-pk-banner" wx:if="{{lastRun.pkSummary}}">{{lastRun.pkSummary}}</view>
+
+      <view class="res-score-row">
+        <text class="res-score">{{lastRun.score}}</text>
+        <text class="res-unit">下 / 10秒</text>
+      </view>
+
+      <view class="res-grid">
+        <view class="res-stat">
+          <text class="res-stat-val">{{lastRun.analysis.cps}}</text>
+          <text class="res-stat-lbl">均速 次/秒</text>
+        </view>
+        <view class="res-stat">
+          <text class="res-stat-val">{{lastRun.analysis.peakCps}}</text>
+          <text class="res-stat-lbl">峰值 次/秒</text>
+        </view>
+        <view class="res-stat">
+          <text class="res-stat-val">{{lastRun.rankText}}</text>
+          <text class="res-stat-lbl">联网总榜</text>
+        </view>
+      </view>
+
+      <view class="spark-card">
+        <view class="spark-head">
+          <text>每秒手速曲线</text>
+          <text>{{lastRun.analysis.rhythmTag}}</text>
+        </view>
+        <view class="spark-bars">
+          <view class="sp-col" wx:for="{{lastRun.bars}}" wx:key="idx">
+            <view class="sp-bar {{item.isPeak ? 'peak' : ''}}" style="height: {{item.h}}rpx;"></view>
+            <text class="sp-num">{{item.v}}</text>
+          </view>
+        </view>
+      </view>
+
+      <button class="btn-primary" bindtap="onPlayAgain">再来 10 秒</button>
+      <view class="sub-actions">
+        <button class="btn-secondary sub-btn" bindtap="onResultToCommunity">发社区</button>
+        <button class="btn-secondary sub-btn" bindtap="onCopyMyChallengeCode">挑战码</button>
+        <button class="btn-secondary sub-btn" open-type="share">邀好友PK</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- Nickname Modal -->
+  <view class="sheet-mask center" wx:if="{{showNameModal}}">
+    <view class="sheet-card">
+      <view class="sheet-head">
+        <text class="modal-title">设置我的昵称</text>
+        <view class="close-dot" bindtap="closeNameModal">×</view>
+      </view>
+      <input class="input" type="nickname" maxlength="12" placeholder="输入昵称（最多 12 字）" value="{{nameDraft}}" bindinput="onNameDraftInput" />
+      <button class="btn-primary mt-16" bindtap="saveNickname">保存昵称</button>
+    </view>
+  </view>
+</view>

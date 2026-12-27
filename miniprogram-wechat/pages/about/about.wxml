@@ -1,0 +1,19 @@
+<view class="about-page">
+  <view class="card">
+    <view class="title">10秒挑战 · 极速大拇指手速测试</view>
+    <view class="desc">专为单手竖屏握持设计的极简手速挑战小工具。轻触大拇指热区圆圈，第 1 下即刻开始 10 秒倒计时，记录你的手速极限与每秒节奏曲线。</view>
+  </view>
+
+  <view class="card">
+    <view class="sec-title">公平竞赛规则</view>
+    <view class="item">1. 单局精确计时 10.00 秒，支持左手 / 居中 / 右手大拇指位自由切换。</view>
+    <view class="item">2. 服务端内置单指防连点器校验（单秒上限 26 次、单局上限 220 次），保障排行榜真实公平。</view>
+    <view class="item">3. 可向排行榜或社区任意玩家发起影子比拼，或通过 4 位房号与好友 1v1 实时竞速。</view>
+  </view>
+
+  <view class="card">
+    <view class="sec-title">隐私与数据说明</view>
+    <view class="item">· 本小程序仅存储你自定义的昵称、历史最佳成绩与公开榜单成绩，不收集手机号、位置或通讯录等敏感个人信息。</view>
+    <view class="item">· 个人主体版本社区采用预设正能量快捷宣言，保障绿色健康交流环境。</view>
+  </view>
+</view>

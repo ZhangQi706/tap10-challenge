@@ -1,0 +1,6 @@
+node_modules/
+.DS_Store
+*.log
+server/data/store.json
+miniprogram-wechat/project.private.config.json
+dist/*.tmp

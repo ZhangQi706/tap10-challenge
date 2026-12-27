@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>10秒挑战 · 大拇指手速比拼</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="shell" id="appRoot">
+    <!-- Top bar with dynamic Xiaohongshu capsule avoidance -->
+    <header class="topbar" id="topbar">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">10秒挑战</span>
+      </div>
+      <div class="topbar-right">
+        <button type="button" class="pill-btn" id="btnEditName">
+          <span id="displayNickname">小红薯选手</span>
+        </button>
+        <span class="env-badge" id="envBadge">小红书小工具</span>
+      </div>
+    </header>
+
+    <main class="viewport">
+      <!-- TAB 1: TAP CHALLENGE -->
+      <section class="tab-panel active" id="panel-play">
+        <div class="shadow-banner hidden" id="shadowBanner">
+          <div class="shadow-banner-top">
+            <span class="shadow-label" id="shadowLabel">影子比拼</span>
+            <button type="button" class="icon-close" id="btnExitShadow" aria-label="退出比拼">×</button>
+          </div>
+          <div class="duel-row">
+            <span class="duel-num me" id="shadowMeScore">0</span>
+            <div class="duel-track">
+              <div class="duel-fill" id="shadowMeBar" style="width: 50%"></div>
+            </div>
+            <span class="duel-num opp" id="shadowOppScore">0</span>
+          </div>
+        </div>
+
+        <div class="focal-stage">
+          <div class="timer-block">
+            <div class="timer-value" id="timerValue">10.00</div>
+            <div class="timer-unit">SECONDS</div>
+            <div class="timer-track">
+              <div class="timer-fill" id="timerFill" style="width: 100%"></div>
+            </div>
+          </div>
+
+          <div class="counter-block">
+            <div class="tap-count" id="tapCount">0</div>
+            <div class="metrics-row">
+              <span id="cpsReadout">0.0 次/秒</span>
+              <span class="metric-sep">·</span>
+              <span id="bestReadout">最佳 0</span>
+              <span class="metric-sep">·</span>
+              <span id="myRankQuick">待上榜</span>
+            </div>
+            <div class="hint-line" id="hintLine">大拇指轻触下方圆圈，第 1 下即刻开始计时</div>
+          </div>
+        </div>
+
+        <!-- Lower Ergonomic Thumb Zone (88px exact thumb pad) -->
+        <div class="thumb-stage">
+          <div class="thumb-anchor pos-right" id="thumbAnchor">
+            <div class="tap-halo" id="tapHalo" aria-hidden="true"></div>
+            <button type="button" class="thumb-circle" id="tapButton" aria-label="点击计数圆圈">
+              <span id="tapButtonLabel">点</span>
+            </button>
+          </div>
+
+          <div class="thumb-controls" id="thumbControls">
+            <div class="pos-switch" role="group" aria-label="大拇指位置">
+              <button type="button" class="pos-btn" data-pos="left">左手</button>
+              <button type="button" class="pos-btn" data-pos="center">居中</button>
+              <button type="button" class="pos-btn active" data-pos="right">右手</button>
+            </div>
+            <button type="button" class="vibe-btn active" id="btnVibeToggle">震动 开</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: PK (Pass-and-Play 1v1 + Challenge Code Shadow PK) -->
+      <section class="tab-panel" id="panel-pk">
+        <div class="sub-tabs" id="pkSubTabs">
+          <button type="button" class="sub-tab active" data-pkmode="code">挑战码 / 影子PK</button>
+          <button type="button" class="sub-tab" data-pkmode="duo">面对面双人PK</button>
+        </div>
+
+        <div class="pk-pane" id="pkCodePane">
+          <div class="card">
+            <label class="field-label" for="inputCode">粘贴小红书评论区挑战码（整段文字可直接粘贴）</label>
+            <div class="input-row">
+              <input type="text" id="inputCode" class="text-input" placeholder="如 T10-86-8998998989-4F">
+              <button type="button" class="btn-dark" id="btnStartCodePk">迎战</button>
+            </div>
+          </div>
+
+          <div class="sec-heading">段位影子擂台</div>
+          <div class="list-stack" id="presetList"></div>
+        </div>
+
+        <div class="pk-pane hidden" id="pkDuoPane">
+          <div class="card">
+            <div class="card-title">同机双人接力 1v1</div>
+            <div class="card-desc">A 选手先点 10 秒锁定真实节奏，随后把手机递给 B 选手同屏影子竞速，直接生成双人对决海报发小红书！</div>
+            <div class="duo-grid">
+              <div class="duo-box">
+                <span class="duo-tag">1P 选手</span>
+                <strong class="duo-val" id="duoP1Score">--</strong>
+              </div>
+              <div class="duo-box">
+                <span class="duo-tag">2P 选手</span>
+                <strong class="duo-val" id="duoP2Score">--</strong>
+              </div>
+            </div>
+            <div class="duo-status" id="duoStatusText">点击下方开始，1P 先手挑战 10 秒</div>
+            <button type="button" class="btn-primary full" id="btnStartDuo">开始 1P 挑战</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: XIAOHONGSHU OFFICIAL LEADERBOARD -->
+      <section class="tab-panel" id="panel-rank">
+        <div class="sub-tabs" id="rankPeriodTabs">
+          <button type="button" class="sub-tab active" data-period="day">日榜</button>
+          <button type="button" class="sub-tab" data-period="week">周榜</button>
+          <button type="button" class="sub-tab" data-period="month">月榜</button>
+          <button type="button" class="sub-tab" data-period="all">总榜</button>
+        </div>
+
+        <div class="my-rank-card">
+          <div>
+            <div class="my-rank-label">小红书榜单排名</div>
+            <div class="my-rank-val" id="myRankSummary">在小红书 App 内自动同步榜单</div>
+          </div>
+          <div class="my-rank-right">
+            <span class="my-rank-score" id="myRankBest">--</span>
+            <span class="my-rank-unit">下</span>
+          </div>
+        </div>
+
+        <div class="rank-toolbar">
+          <span class="rank-note" id="rankStatusNote">按单局最佳手速排名</span>
+          <button type="button" class="mini-btn" id="btnRefreshRank">刷新榜单</button>
+        </div>
+
+        <div class="list-stack" id="rankList"></div>
+      </section>
+
+      <!-- TAB 4: XIAOHONGSHU COMMUNITY & SHARE HUB -->
+      <section class="tab-panel" id="panel-community">
+        <div class="card">
+          <div class="card-title">晒战绩 · 小红书社区约战</div>
+          <div class="card-desc">一键将你的 10 秒战绩海报与挑战码发到小红书笔记或评论区，让薯友复制挑战码与你的真实手速节奏比拼！</div>
+
+          <div class="my-code-box">
+            <span class="my-code-label">我的最新挑战码</span>
+            <strong class="my-code-val" id="communityCodeVal">先完成一局 10 秒挑战</strong>
+          </div>
+
+          <div class="slogan-chips" id="sloganChips"></div>
+
+          <div class="action-grid">
+            <button type="button" class="btn-primary" id="btnPostNote">发笔记晒战绩</button>
+            <button type="button" class="btn-dark" id="btnPostComment">去评论区约战</button>
+            <button type="button" class="btn-secondary" id="btnShareTool">分享给好友</button>
+            <button type="button" class="btn-secondary" id="btnSavePoster">保存海报到相册</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head-row">
+            <div class="card-title sm">我的战绩记录</div>
+            <button type="button" class="mini-btn" id="btnSyncCloud">云端同步</button>
+          </div>
+          <div class="card-desc sm" id="cloudSyncHint">支持小红书同账号跨设备恢复历史战绩</div>
+          <div class="history-list" id="historyList"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tabbar -->
+    <nav class="tabbar" id="tabbar" aria-label="主导航">
+      <button type="button" class="tab-item active" data-tab="play">
+        <span class="tab-icon" aria-hidden="true">●</span>
+        <span>挑战</span>
+      </button>
+      <button type="button" class="tab-item" data-tab="pk">
+        <span class="tab-icon" aria-hidden="true">⚡</span>
+        <span>比拼</span>
+      </button>
+      <button type="button" class="tab-item" data-tab="rank">
+        <span class="tab-icon" aria-hidden="true">▲</span>
+        <span>排行</span>
+      </button>
+      <button type="button" class="tab-item" data-tab="community">
+        <span class="tab-icon" aria-hidden="true">◎</span>
+        <span>社区</span>
+      </button>
+    </nav>
+
+    <!-- Result Sheet -->
+    <div class="sheet-backdrop hidden" id="resultSheet">
+      <div class="sheet-card">
+        <div class="sheet-header">
+          <span class="tier-pill" id="resTierPill">S · 闪电残影</span>
+          <span class="pb-pill hidden" id="resPbPill">新纪录</span>
+          <button type="button" class="icon-close" id="btnCloseResult" aria-label="关闭">×</button>
+        </div>
+
+        <div class="res-pk-banner hidden" id="resPkBanner"></div>
+
+        <div class="res-score-row">
+          <span class="res-score" id="resScore">0</span>
+          <span class="res-unit">下 / 10秒</span>
+        </div>
+
+        <div class="res-stats-grid">
+          <div class="res-stat">
+            <span class="res-stat-val" id="resCps">0.0</span>
+            <span class="res-stat-lbl">均速 次/秒</span>
+          </div>
+          <div class="res-stat">
+            <span class="res-stat-val" id="resPeak">0</span>
+            <span class="res-stat-lbl">峰值 次/秒</span>
+          </div>
+          <div class="res-stat">
+            <span class="res-stat-val" id="resSyncState">待提交</span>
+            <span class="res-stat-lbl">小红书榜单</span>
+          </div>
+        </div>
+
+        <div class="sparkline-card">
+          <div class="sparkline-head">
+            <span>每秒手速曲线</span>
+            <span id="resRhythmTag">稳如节拍器</span>
+          </div>
+          <div class="sparkline-bars" id="resSparkline"></div>
+        </div>
+
+        <button type="button" class="btn-primary full" id="btnPlayAgain">再来 10 秒</button>
+        <div class="res-sub-actions">
+          <button type="button" class="btn-secondary" id="btnResComment">发评论区</button>
+          <button type="button" class="btn-secondary" id="btnResNote">发笔记</button>
+          <button type="button" class="btn-secondary" id="btnResPoster">海报</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Nickname Modal -->
+    <div class="sheet-backdrop center hidden" id="nameModal">
+      <div class="sheet-card">
+        <div class="sheet-header">
+          <strong>设置海报展示昵称</strong>
+          <button type="button" class="icon-close" id="btnCloseName" aria-label="关闭">×</button>
+        </div>
+        <input type="text" id="inputNickname" class="text-input" maxlength="12" placeholder="最多 12 个字">
+        <button type="button" class="btn-primary full" id="btnSaveNickname">保存昵称</button>
+      </div>
+    </div>
+
+    <!-- Poster Modal -->
+    <div class="sheet-backdrop hidden" id="posterModal">
+      <div class="sheet-card poster-sheet">
+        <div class="sheet-header">
+          <strong>战绩约战海报</strong>
+          <button type="button" class="icon-close" id="btnClosePoster" aria-label="关闭">×</button>
+        </div>
+        <canvas id="posterCanvas" width="750" height="1000" class="poster-canvas"></canvas>
+        <div class="res-sub-actions two-col">
+          <button type="button" class="btn-secondary" id="btnModalSaveAlbum">存到相册</button>
+          <button type="button" class="btn-primary" id="btnModalPostNote">发小红书笔记</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script src="./game-core.js"></script>
+  <script src="./xhs-sdk.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

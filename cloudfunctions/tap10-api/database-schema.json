@@ -1,0 +1,29 @@
+{
+  "description": "请在微信开发者工具「云开发 -> 数据库」中新建以下 3 个集合，权限设为「仅创建者可读写」或「所有用户可读，仅创建者可读写」（云函数以管理员权限读写）",
+  "collections": [
+    {
+      "name": "tap10_scores",
+      "description": "玩家个人历史最佳、日榜与周榜成绩",
+      "indexes": [
+        { "name": "idx_userId", "keys": [{ "field": "userId", "direction": 1 }], "unique": true },
+        { "name": "idx_score_desc", "keys": [{ "field": "score", "direction": -1 }, { "field": "updatedAt", "direction": 1 }] },
+        { "name": "idx_dayScore_desc", "keys": [{ "field": "dayScore", "direction": -1 }, { "field": "dayUpdatedAt", "direction": -1 }] },
+        { "name": "idx_weekScore_desc", "keys": [{ "field": "weekScore", "direction": -1 }, { "field": "weekUpdatedAt", "direction": -1 }] }
+      ]
+    },
+    {
+      "name": "tap10_posts",
+      "description": "社区战绩打卡动态与点赞",
+      "indexes": [
+        { "name": "idx_createdAt_desc", "keys": [{ "field": "createdAt", "direction": -1 }] }
+      ]
+    },
+    {
+      "name": "tap10_challenges",
+      "description": "好友分享异步 PK 挑战记录",
+      "indexes": [
+        { "name": "idx_code", "keys": [{ "field": "id", "direction": 1 }], "unique": true }
+      ]
+    }
+  ]
+}
