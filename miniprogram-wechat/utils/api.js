@@ -52,9 +52,13 @@ const api = {
     return Boolean(config.auditSafeMode);
   },
 
+  getWsUrl() {
+    return config.wsUrl || '';
+  },
+
   bootstrap({ period, userId }) {
     if (this.isCloudMode()) {
-      return cloudCall('bootstrap', { period, userId });
+      return cloudCall('bootstrap', { period: period || 'day', userId });
     }
     const q = '?period=' + encodeURIComponent(period || 'day') + '&userId=' + encodeURIComponent(userId || '');
     return httpRequest('GET', '/api/bootstrap' + q);
@@ -78,51 +82,48 @@ const api = {
     return httpRequest('GET', '/api/leaderboard' + q);
   },
 
-  listPosts({ userId, limit }) {
+  getDailyBalloon({ userId }) {
     if (this.isCloudMode()) {
-      return cloudCall('listPosts', { userId, limit: limit || 30 });
+      return cloudCall('getDailyBalloon', { userId });
     }
-    const q = '?userId=' + encodeURIComponent(userId || '') + '&limit=' + encodeURIComponent(limit || 30);
-    return httpRequest('GET', '/api/posts' + q);
+    return httpRequest('GET', '/api/daily?userId=' + encodeURIComponent(userId || ''));
   },
 
-  createPost(payload) {
-    const body = Object.assign({
-      platform: 'wechat',
-      auditSafeMode: this.isAuditSafeMode()
-    }, payload);
+  pumpDailyBalloon(payload) {
     if (this.isCloudMode()) {
-      return cloudCall('createPost', body);
+      return cloudCall('pumpDailyBalloon', payload);
     }
-    return httpRequest('POST', '/api/posts', body);
+    return httpRequest('POST', '/api/daily/pump', payload);
   },
 
-  toggleLike({ postId, userId }) {
+  laughDailyCulprit(payload) {
     if (this.isCloudMode()) {
-      return cloudCall('toggleLike', { postId, userId });
+      return cloudCall('laughDailyCulprit', payload);
     }
-    return httpRequest('POST', '/api/posts/' + encodeURIComponent(postId) + '/like', { userId });
+    return httpRequest('POST', '/api/daily/laugh', payload);
   },
 
-  createChallenge(payload) {
+  postDailyRoast(payload) {
+    const body = Object.assign({ auditSafeMode: this.isAuditSafeMode() }, payload);
     if (this.isCloudMode()) {
-      return cloudCall('createChallenge', payload);
+      return cloudCall('postDailyRoast', body);
     }
-    return httpRequest('POST', '/api/challenges', payload);
+    return httpRequest('POST', '/api/daily/roast', body);
   },
 
-  getChallenge(id) {
+  likeDailyRoast({ roastId, userId }) {
     if (this.isCloudMode()) {
-      return cloudCall('getChallenge', { id });
+      return cloudCall('likeDailyRoast', { roastId, userId });
     }
-    return httpRequest('GET', '/api/challenges/' + encodeURIComponent(id));
+    return httpRequest('POST', '/api/daily/roast/' + encodeURIComponent(roastId) + '/like', { userId });
   },
 
-  recordChallengeAttempt(id, payload) {
+  updateCulpritExcuse(payload) {
+    const body = Object.assign({ auditSafeMode: this.isAuditSafeMode() }, payload);
     if (this.isCloudMode()) {
-      return cloudCall('recordChallengeAttempt', Object.assign({ id }, payload));
+      return cloudCall('updateCulpritExcuse', body);
     }
-    return httpRequest('POST', '/api/challenges/' + encodeURIComponent(id) + '/attempt', payload);
+    return httpRequest('POST', '/api/daily/excuse', body);
   }
 };
 

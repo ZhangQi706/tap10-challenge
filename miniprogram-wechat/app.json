@@ -6,7 +6,7 @@
   "window": {
     "navigationStyle": "custom",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#F7F7F5",
+    "backgroundColor": "#FAF8F4",
     "backgroundTextStyle": "dark",
     "pageOrientation": "portrait"
   },

@@ -15,7 +15,7 @@ async function checkWechatContentSecurity(text, openid) {
     const res = await cloud.openapi.security.msgSecCheck({
       content: text,
       version: 2,
-      scene: 3, // 3 = 论坛/社区
+      scene: 3,
       openid
     });
     if (res && res.result && res.result.suggest && res.result.suggest !== 'pass') {
@@ -23,26 +23,84 @@ async function checkWechatContentSecurity(text, openid) {
     }
     return true;
   } catch (_err) {
-    // 开发者工具本地未开通安全检测时，降级由本地敏感词校验兜底
     return !core.containsBlockedTerm(text);
   }
+}
+
+function formatDailyPublic(daily, userId, now) {
+  const uid = String(userId || '').trim().slice(0, 48);
+  const waves = daily.userWaves || {};
+  const w = (uid && waves[uid]) || { count: 0, resetAt: 0, totalSafe: 0 };
+  const expired = w.resetAt && now >= w.resetAt;
+  const used = expired ? 0 : (w.count || 0);
+  const maxPumps = core.DAILY_BALLOON_CONFIG.maxPumpsPerWave;
+  const remaining = Math.max(0, maxPumps - used);
+  const cooldownMs = remaining === 0 && !expired && w.resetAt > now ? (w.resetAt - now) : 0;
+  const visual = core.getHiddenBalloonVisual(daily.pressure, daily.secretLimit, 'classic');
+
+  const roasts = (daily.roasts || []).slice(0, 30).map((r) => ({
+    id: r.id,
+    userId: r.userId,
+    nickname: r.nickname,
+    avatar: r.avatar || '😊',
+    text: r.text,
+    likes: r.likes || 0,
+    liked: Boolean(uid && Array.isArray(r.likedBy) && r.likedBy.includes(uid)),
+    createdAt: r.createdAt
+  }));
+
+  return {
+    dateKey: daily.dateKey,
+    balloonNo: daily.balloonNo,
+    pressure: daily.pressure,
+    participants: daily.participants || 1,
+    exploded: Boolean(daily.exploded),
+    scale: visual.scale,
+    dangerLevel: visual.dangerLevel,
+    tensionText: visual.tensionText,
+    nextRefreshMs: core.getMsUntilNextShanghaiMidnight(now),
+    myWaveLimit: maxPumps,
+    myWaveRemaining: remaining,
+    myCooldownMs: cooldownMs,
+    mySafePumps: w.totalSafe || 0,
+    culprit: daily.exploded ? daily.culprit : null,
+    laughs: daily.laughs || 0,
+    myLaughCount: (daily.laughCounts && uid) ? (daily.laughCounts[uid] || 0) : 0,
+    recentPumps: (daily.recentPumps || []).slice(0, 12),
+    roasts
+  };
+}
+
+async function ensureDailyDoc(now) {
+  const dateKey = core.getShanghaiDateKey(now);
+  const col = db.collection('tap10_daily_balloons');
+  const existing = await col.where({ dateKey }).limit(1).get();
+  if (existing.data && existing.data.length > 0) {
+    return existing.data[0];
+  }
+  const seed = core.createDailyBalloonSeed(dateKey);
+  seed.userWaves = {};
+  seed.laughCounts = {};
+  const added = await col.add({ data: seed });
+  return Object.assign({ _id: added._id }, seed);
 }
 
 async function handleSubmitScore(event, openid) {
   const userId = openid || String(event.userId || '').slice(0, 48);
   const nickname = core.sanitizeNickname(event.nickname);
-  const score = Number(event.score);
-  const splits = core.normalizeSplits(event.splits, score);
-  const check = core.validateRun(score, splits, event.durationMs);
+  const avatar = String(event.avatar || '🎈').slice(0, 4);
+  const check = core.validateSpeedRun(event);
   if (!check.ok) return { ok: false, error: check.reason };
 
   const now = Date.now();
-  const tier = core.getTier(score);
-  const challengeCode = core.encodeChallengeCode(score, splits);
+  const rankScore = check.rankScore;
+  const tier = core.getTier(rankScore);
+  const skinId = core.getSkinById(event.skinId).id;
   const col = db.collection('tap10_scores');
   const existing = await col.where({ userId }).limit(1).get();
   let isNewBest = false;
-  let bestScore = score;
+  let bestRankScore = rankScore;
+  let bestBurstMs = check.burstMs;
 
   if (!existing.data || existing.data.length === 0) {
     isNewBest = true;
@@ -50,56 +108,73 @@ async function handleSubmitScore(event, openid) {
       data: {
         userId,
         nickname,
-        score,
-        splits,
-        challengeCode,
+        avatar,
+        skinId,
+        burst: check.burst,
+        burstMs: check.burstMs,
+        pressure: check.pressure,
+        rankScore,
         tier,
         platform: 'wechat',
         updatedAt: now,
-        dayScore: score,
-        daySplits: splits,
+        dayRankScore: rankScore,
+        dayBurst: check.burst,
+        dayBurstMs: check.burstMs,
+        dayPressure: check.pressure,
         dayUpdatedAt: now,
-        weekScore: score,
-        weekSplits: splits,
+        weekRankScore: rankScore,
+        weekBurst: check.burst,
+        weekBurstMs: check.burstMs,
+        weekPressure: check.pressure,
         weekUpdatedAt: now
       }
     });
   } else {
     const doc = existing.data[0];
-    bestScore = doc.score;
-    const patch = { nickname, platform: 'wechat' };
-    if (score > doc.score) {
+    bestRankScore = doc.rankScore || 0;
+    bestBurstMs = doc.burstMs || null;
+    const patch = { nickname, avatar, skinId, platform: 'wechat' };
+    if (rankScore > (doc.rankScore || 0)) {
       isNewBest = true;
-      bestScore = score;
-      patch.score = score;
-      patch.splits = splits;
-      patch.challengeCode = challengeCode;
+      bestRankScore = rankScore;
+      bestBurstMs = check.burstMs;
+      patch.burst = check.burst;
+      patch.burstMs = check.burstMs;
+      patch.pressure = check.pressure;
+      patch.rankScore = rankScore;
       patch.tier = tier;
       patch.updatedAt = now;
     }
-    if (!doc.dayUpdatedAt || now - doc.dayUpdatedAt > DAY_MS || score > (doc.dayScore || 0)) {
-      patch.dayScore = score;
-      patch.daySplits = splits;
+    if (!doc.dayUpdatedAt || now - doc.dayUpdatedAt > DAY_MS || rankScore > (doc.dayRankScore || 0)) {
+      patch.dayRankScore = rankScore;
+      patch.dayBurst = check.burst;
+      patch.dayBurstMs = check.burstMs;
+      patch.dayPressure = check.pressure;
       patch.dayUpdatedAt = now;
     }
-    if (!doc.weekUpdatedAt || now - doc.weekUpdatedAt > WEEK_MS || score > (doc.weekScore || 0)) {
-      patch.weekScore = score;
-      patch.weekSplits = splits;
+    if (!doc.weekUpdatedAt || now - doc.weekUpdatedAt > WEEK_MS || rankScore > (doc.weekRankScore || 0)) {
+      patch.weekRankScore = rankScore;
+      patch.weekBurst = check.burst;
+      patch.weekBurstMs = check.burstMs;
+      patch.weekPressure = check.pressure;
       patch.weekUpdatedAt = now;
     }
     await col.doc(doc._id).update({ data: patch });
   }
 
-  const higherRes = await col.where({ score: _.gt(bestScore) }).count();
+  const higherRes = await col.where({ rankScore: _.gt(bestRankScore) }).count();
   const totalRes = await col.count();
   return {
     ok: true,
     isNewBest,
-    score,
-    bestScore,
+    burst: check.burst,
+    burstMs: check.burstMs,
+    pressure: check.pressure,
+    rankScore,
+    bestRankScore,
+    bestBurstMs,
     rank: (higherRes.total || 0) + 1,
     totalPlayers: totalRes.total || 1,
-    challengeCode,
     tier
   };
 }
@@ -112,19 +187,15 @@ async function handleGetLeaderboard(event, openid) {
   const col = db.collection('tap10_scores');
 
   let query = col;
-  let scoreField = 'score';
-  let splitsField = 'splits';
+  let scoreField = 'rankScore';
   let timeField = 'updatedAt';
-
   if (period === 'day') {
     query = col.where({ dayUpdatedAt: _.gte(now - DAY_MS) });
-    scoreField = 'dayScore';
-    splitsField = 'daySplits';
+    scoreField = 'dayRankScore';
     timeField = 'dayUpdatedAt';
   } else if (period === 'week') {
     query = col.where({ weekUpdatedAt: _.gte(now - WEEK_MS) });
-    scoreField = 'weekScore';
-    splitsField = 'weekSplits';
+    scoreField = 'weekRankScore';
     timeField = 'weekUpdatedAt';
   }
 
@@ -136,19 +207,24 @@ async function handleGetLeaderboard(event, openid) {
   let myRank = null;
   let myBest = null;
   const list = (listRes.data || []).map((doc, idx) => {
-    const val = Number(doc[scoreField]) || 0;
-    const splits = doc[splitsField] || doc.splits;
+    const rs = Number(doc[scoreField]) || 0;
+    const parsed = core.parseRankScore(rs);
     if (userId && doc.userId === userId) {
       myRank = idx + 1;
-      myBest = val;
+      myBest = parsed.label;
     }
     return {
       rank: idx + 1,
       userId: doc.userId,
       nickname: doc.nickname,
-      score: val,
-      splits,
-      tier: core.getTier(val),
+      avatar: doc.avatar || '🎈',
+      skinId: doc.skinId || 'classic',
+      rankScore: rs,
+      burst: parsed.burst,
+      burstMs: parsed.burstMs,
+      pressure: parsed.pressure,
+      displayScore: parsed.label,
+      tier: core.getTier(rs),
       updatedAt: doc[timeField] || doc.updatedAt
     };
   });
@@ -163,134 +239,162 @@ async function handleGetLeaderboard(event, openid) {
   };
 }
 
-async function handleListPosts(event, openid) {
-  const userId = openid || String(event.userId || '').slice(0, 48);
-  const limit = Math.max(1, Math.min(50, Number(event.limit) || 30));
-  const res = await db.collection('tap10_posts').orderBy('createdAt', 'desc').limit(limit).get();
-  const list = (res.data || []).map((p) => ({
-    id: p._id,
-    userId: p.userId,
-    nickname: p.nickname,
-    score: p.score,
-    splits: p.splits,
-    challengeCode: p.challengeCode,
-    tier: p.tier || core.getTier(p.score),
-    text: p.text,
-    likes: p.likes || 0,
-    liked: Boolean(userId && Array.isArray(p.likedBy) && p.likedBy.includes(userId)),
-    createdAt: p.createdAt
-  }));
-  return { ok: true, list };
-}
-
-async function handleCreatePost(event, openid) {
+async function handlePumpDaily(event, openid) {
+  const now = Date.now();
   const userId = openid || String(event.userId || '').slice(0, 48);
   const nickname = core.sanitizeNickname(event.nickname);
-  const score = Number(event.score);
-  const splits = core.normalizeSplits(event.splits, score);
-  const check = core.validateRun(score, splits);
-  if (!check.ok) return { ok: false, error: check.reason };
+  const avatar = String(event.avatar || '😊').slice(0, 4);
+  const countReq = Math.max(1, Math.min(core.DAILY_BALLOON_CONFIG.maxPumpsPerWave, Math.floor(Number(event.count) || 1)));
+  const doc = await ensureDailyDoc(now);
+  const col = db.collection('tap10_daily_balloons');
 
-  const text = core.sanitizePostText(event.text, Boolean(event.auditSafeMode));
-  if (!text) return { ok: false, error: '文案包含不支持的敏感词' };
-
-  if (!event.auditSafeMode && openid) {
-    const safe = await checkWechatContentSecurity(text, openid);
-    if (!safe) return { ok: false, error: '内容未通过微信安全检测，请修改后重试' };
+  if (doc.exploded) {
+    return { ok: false, alreadyExploded: true, error: '今日全服气球已经被打爆啦！', daily: formatDailyPublic(doc, userId, now) };
   }
 
-  const doc = {
+  const waves = doc.userWaves || {};
+  const w = waves[userId] || { count: 0, resetAt: 0, totalSafe: 0 };
+  if (w.resetAt && now >= w.resetAt) {
+    w.count = 0;
+    w.resetAt = 0;
+  }
+  const rem = Math.max(0, core.DAILY_BALLOON_CONFIG.maxPumpsPerWave - w.count);
+  if (rem <= 0) {
+    return { ok: false, cooldown: true, error: '本轮 10 下额度已用完，稍后再来！', daily: formatDailyPublic(doc, userId, now) };
+  }
+
+  const count = Math.min(countReq, rem);
+  if (!w.participated) {
+    w.participated = true;
+    doc.participants = (doc.participants || 0) + 1;
+  }
+  w.count += count;
+  if (w.count >= core.DAILY_BALLOON_CONFIG.maxPumpsPerWave) {
+    w.resetAt = now + core.DAILY_BALLOON_CONFIG.cooldownMs;
+  }
+
+  let triggeredExplosion = false;
+  let applied = 0;
+  for (let i = 0; i < count; i++) {
+    doc.pressure += 1;
+    applied += 1;
+    if (doc.pressure >= doc.secretLimit) {
+      triggeredExplosion = true;
+      break;
+    }
+  }
+
+  const recentPumps = Array.isArray(doc.recentPumps) ? doc.recentPumps.slice() : [];
+  if (triggeredExplosion) {
+    doc.exploded = true;
+    doc.culprit = {
+      userId,
+      nickname,
+      avatar,
+      excuse: core.SHAME_EXCUSES[0],
+      fatalPressure: doc.pressure,
+      explodedAt: now
+    };
+    doc.laughs = 1;
+    doc.laughCounts = {};
+    doc.roasts = [
+      { id: 'r_seed_1', userId: 'crowd', nickname: '吃瓜群众', avatar: '🍉', text: '哈哈哈哈哈哈直接炸了', likes: 12, likedBy: [], createdAt: now }
+    ];
+    recentPumps.unshift({ nickname, avatar, count: applied, safe: false, text: '💥 第 ' + doc.pressure + ' 下亲手把今日气球打爆了！', createdAt: now });
+  } else {
+    w.totalSafe = (w.totalSafe || 0) + applied;
+    recentPumps.unshift({ userId, nickname, avatar, count: applied, safe: true, text: '冒险打了 ' + applied + ' 下安全撤退', createdAt: now });
+  }
+
+  waves[userId] = w;
+  doc.userWaves = waves;
+  doc.recentPumps = recentPumps.slice(0, 25);
+
+  await col.doc(doc._id).update({
+    data: {
+      pressure: doc.pressure,
+      participants: doc.participants,
+      exploded: doc.exploded,
+      culprit: doc.culprit || null,
+      laughs: doc.laughs || 0,
+      laughCounts: doc.laughCounts || {},
+      roasts: doc.roasts || [],
+      recentPumps: doc.recentPumps,
+      userWaves: doc.userWaves
+    }
+  });
+
+  return { ok: true, applied, triggeredExplosion, daily: formatDailyPublic(doc, userId, now) };
+}
+
+async function handleLaughDaily(event, openid) {
+  const now = Date.now();
+  const userId = openid || String(event.userId || '').slice(0, 48);
+  const doc = await ensureDailyDoc(now);
+  if (!doc.exploded || !doc.culprit) return { ok: false, error: '今日气球还没爆呢' };
+  const laughCounts = doc.laughCounts || {};
+  const prev = laughCounts[userId] || 0;
+  if (prev < 20) {
+    laughCounts[userId] = prev + 1;
+    doc.laughs = (doc.laughs || 0) + 1;
+    doc.laughCounts = laughCounts;
+    await db.collection('tap10_daily_balloons').doc(doc._id).update({
+      data: { laughs: doc.laughs, laughCounts }
+    });
+  }
+  return { ok: true, laughs: doc.laughs, daily: formatDailyPublic(doc, userId, now) };
+}
+
+async function handlePostRoast(event, openid) {
+  const now = Date.now();
+  const userId = openid || String(event.userId || '').slice(0, 48);
+  const nickname = core.sanitizeNickname(event.nickname);
+  const avatar = String(event.avatar || '😊').slice(0, 4);
+  const doc = await ensureDailyDoc(now);
+  const allowed = doc.exploded ? core.ROAST_REACTIONS : core.PRESET_SLOGANS;
+  const text = core.sanitizePostText(event.text, Boolean(event.auditSafeMode), allowed);
+  if (!text) return { ok: false, error: '文案包含不支持的词汇' };
+  if (!event.auditSafeMode && openid) {
+    const safe = await checkWechatContentSecurity(text, openid);
+    if (!safe) return { ok: false, error: '内容未通过微信安全检测' };
+  }
+  const roast = {
+    id: 'r_' + Math.random().toString(36).slice(2, 10),
     userId,
     nickname,
-    score,
-    splits,
-    challengeCode: core.encodeChallengeCode(score, splits),
-    tier: core.getTier(score),
+    avatar,
     text,
     likes: 0,
     likedBy: [],
-    platform: 'wechat',
-    createdAt: Date.now()
+    createdAt: now
   };
-  const added = await db.collection('tap10_posts').add({ data: doc });
-  return { ok: true, post: Object.assign({ id: added._id, liked: false }, doc, { likedBy: undefined }) };
+  const roasts = [roast].concat(Array.isArray(doc.roasts) ? doc.roasts : []).slice(0, 60);
+  doc.roasts = roasts;
+  await db.collection('tap10_daily_balloons').doc(doc._id).update({ data: { roasts } });
+  return { ok: true, daily: formatDailyPublic(doc, userId, now) };
 }
 
-async function handleToggleLike(event, openid) {
+async function handleLikeRoast(event, openid) {
+  const now = Date.now();
   const userId = openid || String(event.userId || '').slice(0, 48);
-  const postId = String(event.postId || '');
-  if (!postId || !userId) return { ok: false, error: '参数缺失' };
-
-  const ref = db.collection('tap10_posts').doc(postId);
-  const snap = await ref.get();
-  if (!snap || !snap.data) return { ok: false, error: '动态不存在' };
-  const likedBy = Array.isArray(snap.data.likedBy) ? snap.data.likedBy.slice() : [];
-  const idx = likedBy.indexOf(userId);
+  const doc = await ensureDailyDoc(now);
+  const roasts = Array.isArray(doc.roasts) ? doc.roasts.slice() : [];
+  const item = roasts.find((r) => r.id === event.roastId);
+  if (!item) return { ok: false, error: '评论不存在' };
+  if (!Array.isArray(item.likedBy)) item.likedBy = [];
+  const idx = item.likedBy.indexOf(userId);
   let liked;
   if (idx >= 0) {
-    likedBy.splice(idx, 1);
+    item.likedBy.splice(idx, 1);
+    item.likes = Math.max(0, (item.likes || 1) - 1);
     liked = false;
   } else {
-    likedBy.push(userId);
+    item.likedBy.push(userId);
+    item.likes = (item.likes || 0) + 1;
     liked = true;
   }
-  const likes = likedBy.length;
-  await ref.update({ data: { likedBy, likes } });
-  return { ok: true, postId, likes, liked };
-}
-
-async function handleCreateChallenge(event, openid) {
-  const userId = openid || String(event.userId || '').slice(0, 48);
-  const score = Number(event.score);
-  const splits = core.normalizeSplits(event.splits, score);
-  const check = core.validateRun(score, splits);
-  if (!check.ok) return { ok: false, error: check.reason };
-
-  const id = Math.random().toString(36).slice(2, 8).toUpperCase();
-  const record = {
-    id,
-    userId,
-    nickname: core.sanitizeNickname(event.nickname),
-    score,
-    splits,
-    challengeCode: core.encodeChallengeCode(score, splits),
-    tier: core.getTier(score),
-    createdAt: Date.now(),
-    attempts: []
-  };
-  await db.collection('tap10_challenges').add({ data: record });
-  return { ok: true, challenge: record };
-}
-
-async function handleGetChallenge(event) {
-  const id = String(event.id || '').trim().toUpperCase();
-  const res = await db.collection('tap10_challenges').where({ id }).limit(1).get();
-  if (!res.data || !res.data.length) return { ok: false, error: '约战记录不存在' };
-  return { ok: true, challenge: res.data[0] };
-}
-
-async function handleRecordChallengeAttempt(event, openid) {
-  const id = String(event.id || '').trim().toUpperCase();
-  const col = db.collection('tap10_challenges');
-  const res = await col.where({ id }).limit(1).get();
-  if (!res.data || !res.data.length) return { ok: false, error: '约战记录不存在' };
-  const doc = res.data[0];
-  const score = Number(event.score);
-  const splits = core.normalizeSplits(event.splits, score);
-  const check = core.validateRun(score, splits);
-  if (!check.ok) return { ok: false, error: check.reason };
-
-  const attempt = {
-    userId: openid || String(event.userId || '').slice(0, 48),
-    nickname: core.sanitizeNickname(event.nickname),
-    score,
-    win: score > doc.score,
-    draw: score === doc.score,
-    createdAt: Date.now()
-  };
-  const nextAttempts = [attempt].concat(Array.isArray(doc.attempts) ? doc.attempts : []).slice(0, 30);
-  await col.doc(doc._id).update({ data: { attempts: nextAttempts } });
-  return { ok: true, attempt };
+  await db.collection('tap10_daily_balloons').doc(doc._id).update({ data: { roasts } });
+  return { ok: true, roastId: item.id, likes: item.likes, liked };
 }
 
 exports.main = async (event) => {
@@ -300,20 +404,29 @@ exports.main = async (event) => {
 
   try {
     if (action === 'bootstrap') {
-      const [leaderboard, postsRes] = await Promise.all([
+      const now = Date.now();
+      const [leaderboard, dailyDoc] = await Promise.all([
         handleGetLeaderboard({ period: event.period || 'day', userId: event.userId }, openid),
-        handleListPosts({ userId: event.userId }, openid)
+        ensureDailyDoc(now)
       ]);
-      return { ok: true, onlineCount: 1, leaderboard, posts: postsRes.list };
+      return {
+        ok: true,
+        onlineCount: 1,
+        leaderboard,
+        dailyBalloon: formatDailyPublic(dailyDoc, openid || event.userId, now)
+      };
     }
     if (action === 'submitScore') return await handleSubmitScore(event, openid);
     if (action === 'getLeaderboard') return await handleGetLeaderboard(event, openid);
-    if (action === 'listPosts') return await handleListPosts(event, openid);
-    if (action === 'createPost') return await handleCreatePost(event, openid);
-    if (action === 'toggleLike') return await handleToggleLike(event, openid);
-    if (action === 'createChallenge') return await handleCreateChallenge(event, openid);
-    if (action === 'getChallenge') return await handleGetChallenge(event);
-    if (action === 'recordChallengeAttempt') return await handleRecordChallengeAttempt(event, openid);
+    if (action === 'getDailyBalloon') {
+      const now = Date.now();
+      const doc = await ensureDailyDoc(now);
+      return { ok: true, daily: formatDailyPublic(doc, openid || event.userId, now) };
+    }
+    if (action === 'pumpDailyBalloon') return await handlePumpDaily(event, openid);
+    if (action === 'laughDailyCulprit') return await handleLaughDaily(event, openid);
+    if (action === 'postDailyRoast') return await handlePostRoast(event, openid);
+    if (action === 'likeDailyRoast') return await handleLikeRoast(event, openid);
     return { ok: false, error: '未知接口 action: ' + String(action) };
   } catch (err) {
     return { ok: false, error: (err && err.message) || '云函数执行异常' };

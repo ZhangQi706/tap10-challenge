@@ -5,14 +5,62 @@ const assert = require('node:assert/strict');
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 const crypto = require('crypto');
 const net = require('net');
 const { createAppServer } = require('../server/index');
+const core = require('../shared/game-core');
 
-function createTestClient(port) {
+function httpJson(port, method, urlPath, body) {
   return new Promise((resolve, reject) => {
+    const data = body ? JSON.stringify(body) : null;
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: urlPath,
+        method,
+        headers: data
+          ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }
+          : {}
+      },
+      (res) => {
+        let out = '';
+        res.on('data', (chunk) => { out += chunk; });
+        res.on('end', () => {
+          try {
+            resolve({ status: res.statusCode, json: JSON.parse(out) });
+          } catch (_e) {
+            resolve({ status: res.statusCode, text: out });
+          }
+        });
+      }
+    );
+    req.on('error', reject);
+    if (data) req.write(data);
+    req.end();
+  });
+}
+
+function createRawWsClient(port) {
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection({ host: '127.0.0.1', port });
     const key = crypto.randomBytes(16).toString('base64');
-    const socket = net.createConnection({ host: '127.0.0.1', port }, () => {
+    const messages = [];
+    const waiters = [];
+    let upgraded = false;
+    let buf = Buffer.alloc(0);
+
+    function dispatch(msg) {
+      if (waiters.length > 0) {
+        const w = waiters.shift();
+        w(msg);
+      } else {
+        messages.push(msg);
+      }
+    }
+
+    socket.on('connect', () => {
       socket.write(
         'GET /ws HTTP/1.1\r\n' +
         'Host: 127.0.0.1:' + port + '\r\n' +
@@ -23,20 +71,6 @@ function createTestClient(port) {
       );
     });
 
-    let upgraded = false;
-    let buf = Buffer.alloc(0);
-    const messages = [];
-    const waiters = [];
-
-    function pushMsg(obj) {
-      if (waiters.length > 0) {
-        const w = waiters.shift();
-        w(obj);
-      } else {
-        messages.push(obj);
-      }
-    }
-
     socket.on('data', (chunk) => {
       buf = Buffer.concat([buf, chunk]);
       if (!upgraded) {
@@ -44,182 +78,170 @@ function createTestClient(port) {
         if (idx === -1) return;
         upgraded = true;
         buf = buf.subarray(idx + 4);
-        resolve(api);
+        resolve(client);
       }
       while (buf.length >= 2) {
-        const b1 = buf[1];
-        let len = b1 & 0x7f;
-        let off = 2;
-        if (len === 126) {
+        const len7 = buf[1] & 0x7f;
+        let offset = 2;
+        let payloadLen = len7;
+        if (len7 === 126) {
           if (buf.length < 4) return;
-          len = buf.readUInt16BE(2);
-          off = 4;
+          payloadLen = buf.readUInt16BE(2);
+          offset = 4;
         }
-        if (buf.length < off + len) return;
-        const payload = buf.subarray(off, off + len);
-        buf = buf.subarray(off + len);
+        if (buf.length < offset + payloadLen) return;
+        const payload = buf.subarray(offset, offset + payloadLen).toString('utf8');
+        buf = buf.subarray(offset + payloadLen);
         try {
-          pushMsg(JSON.parse(payload.toString('utf8')));
-        } catch (_err) {
-          // ignore non-json frames
-        }
+          dispatch(JSON.parse(payload));
+        } catch (_e) {}
       }
     });
 
     socket.on('error', reject);
 
-    const api = {
+    const client = {
       send(obj) {
         const payload = Buffer.from(JSON.stringify(obj), 'utf8');
         const mask = crypto.randomBytes(4);
-        let header;
-        if (payload.length < 126) {
-          header = Buffer.alloc(2);
-          header[0] = 0x81;
-          header[1] = 0x80 | payload.length;
-        } else {
-          header = Buffer.alloc(4);
-          header[0] = 0x81;
-          header[1] = 0x80 | 126;
-          header.writeUInt16BE(payload.length, 2);
-        }
-        const masked = Buffer.allocUnsafe(payload.length);
-        for (let i = 0; i < payload.length; i++) masked[i] = payload[i] ^ mask[i & 3];
+        const masked = Buffer.alloc(payload.length);
+        for (let i = 0; i < payload.length; i++) masked[i] = payload[i] ^ mask[i % 4];
+        const header = payload.length < 126
+          ? Buffer.from([0x81, 0x80 | payload.length])
+          : Buffer.from([0x81, 0x80 | 126, (payload.length >> 8) & 0xff, payload.length & 0xff]);
         socket.write(Buffer.concat([header, mask, masked]));
       },
       nextMessage(predicate, timeoutMs = 4000) {
         return new Promise((res, rej) => {
-          const timer = setTimeout(() => rej(new Error('WS message timeout')), timeoutMs);
-          function check() {
-            for (let i = 0; i < messages.length; i++) {
-              if (!predicate || predicate(messages[i])) {
-                clearTimeout(timer);
-                return res(messages.splice(i, 1)[0]);
-              }
+          const timer = setTimeout(() => rej(new Error('WS timeout')), timeoutMs);
+          const check = (msg) => {
+            if (!predicate || predicate(msg)) {
+              clearTimeout(timer);
+              res(msg);
+            } else {
+              waiters.push(check);
             }
-            waiters.push((m) => {
-              if (!predicate || predicate(m)) {
-                clearTimeout(timer);
-                res(m);
-              } else {
-                messages.push(m);
-                check();
-              }
-            });
+          };
+          while (messages.length > 0) {
+            const m = messages.shift();
+            if (!predicate || predicate(m)) {
+              clearTimeout(timer);
+              res(m);
+              return;
+            }
           }
-          check();
+          waiters.push(check);
         });
       },
       close() {
-        socket.end();
+        socket.destroy();
       }
     };
   });
 }
 
-test('HTTP REST APIs (leaderboard, community, likes, challenges) and WebSocket 1v1 PK flow', async (t) => {
-  const tmpStore = path.join(os.tmpdir(), 'tap10-test-' + Date.now() + '.json');
-  const { server, wss } = createAppServer({ storePath: tmpStore });
+test('Speedrun leaderboard, Daily Community Wall-of-Shame balloon, and Turn-Based Bomb PK WebSocket', async () => {
+  const tmpStore = path.join(os.tmpdir(), 'tap10-v3-test-' + Date.now() + '.json');
+  const { server, store } = createAppServer({ storePath: tmpStore });
 
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
-  const base = 'http://127.0.0.1:' + port;
 
-  t.after(() => {
-    wss.close();
+  try {
+    // 1. Health & speedrun score submission
+    const health = await httpJson(port, 'GET', '/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.ok, true);
+
+    const sub = await httpJson(port, 'POST', '/api/score', {
+      userId: 'speed_tester',
+      nickname: '闪电手',
+      avatar: '⚡',
+      burst: true,
+      burstMs: 4120,
+      pressure: 308,
+      maxCombo: 6,
+      perfectCount: 6,
+      skinId: 'gold'
+    });
+    assert.equal(sub.status, 200);
+    assert.equal(sub.json.ok, true);
+    assert.equal(sub.json.rank, 1);
+
+    const lb = await httpJson(port, 'GET', '/api/leaderboard?period=day&userId=speed_tester');
+    assert.equal(lb.json.list[0].userId, 'speed_tester');
+    assert.equal(lb.json.list[0].displayScore, '4.12s');
+
+    // 2. Daily Community Balloon: pump until exploded -> culprit pinned -> laugh & roast
+    const todayKey = core.getShanghaiDateKey();
+    const dailyInternal = store.state.dailyBalloons[todayKey];
+    dailyInternal.pressure = dailyInternal.secretLimit - 2;
+
+    const p1 = await httpJson(port, 'POST', '/api/daily/pump', {
+      userId: 'brave_1',
+      nickname: '胆大王',
+      avatar: '🦊',
+      count: 1
+    });
+    assert.equal(p1.status, 200);
+    assert.equal(p1.json.triggeredExplosion, false);
+
+    const p2 = await httpJson(port, 'POST', '/api/daily/pump', {
+      userId: 'unlucky_2',
+      nickname: '小王手欠',
+      avatar: '🤡',
+      count: 1
+    });
+    assert.equal(p2.status, 200);
+    assert.equal(p2.json.triggeredExplosion, true);
+    assert.equal(p2.json.daily.exploded, true);
+    assert.equal(p2.json.daily.culprit.nickname, '小王手欠');
+
+    const laugh = await httpJson(port, 'POST', '/api/daily/laugh', { userId: 'brave_1' });
+    assert.equal(laugh.status, 200);
+    assert.ok(laugh.json.laughs >= 2);
+
+    const roast = await httpJson(port, 'POST', '/api/daily/roast', {
+      userId: 'brave_1',
+      nickname: '胆大王',
+      avatar: '🦊',
+      text: '哈哈哈哈哈哈直接炸了',
+      auditSafeMode: true
+    });
+    assert.equal(roast.status, 200);
+    assert.equal(roast.json.ok, true);
+
+    // 3. Turn-based Bomb PK over WebSocket
+    const ws1 = await createRawWsClient(port);
+    const ws2 = await createRawWsClient(port);
+
+    ws1.send({ type: 'create_room', userId: 'pk_a', nickname: '玩家甲', avatar: '🐱' });
+    const created = await ws1.nextMessage((m) => m.type === 'room_update');
+    assert.ok(created.roomCode);
+
+    ws2.send({ type: 'join_room', roomCode: created.roomCode, userId: 'pk_b', nickname: '玩家乙', avatar: '🐶' });
+    await ws2.nextMessage((m) => m.type === 'room_update' && m.players.length === 2);
+
+    ws1.send({ type: 'ready', ready: true });
+    ws2.send({ type: 'ready', ready: true });
+    const started = await ws1.nextMessage((m) => m.type === 'match_start', 5000);
+    assert.equal(started.status, 'playing');
+    assert.equal(started.secretLimit, undefined); // never leak hidden limit
+
+    const activeWs = started.turnUserId === 'pk_a' ? ws1 : ws2;
+    activeWs.send({ type: 'bomb_pump', holdMs: 550 }); // perfect +12
+    const afterPump = await ws1.nextMessage((m) => m.type === 'bomb_state');
+    assert.equal(afterPump.pressure, 12);
+    assert.equal(afterPump.turnTaps, 1);
+
+    activeWs.send({ type: 'bomb_pass' });
+    const afterPass = await ws1.nextMessage((m) => m.type === 'bomb_state' && m.turnTaps === 0);
+    assert.notEqual(afterPass.turnUserId, started.turnUserId);
+
+    ws1.close();
+    ws2.close();
+  } finally {
     server.close();
-    try { fs.unlinkSync(tmpStore); } catch (_err) {}
-  });
-
-  // 1. Health check
-  const health = await fetch(base + '/health').then((r) => r.json());
-  assert.equal(health.ok, true);
-
-  // 2. Submit 305-tap balloon burst score & verify leaderboard ranking
-  const splits = [30, 31, 30, 31, 30, 31, 30, 31, 30, 31];
-  const scoreRes = await fetch(base + '/api/score', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      userId: 'tester_1',
-      nickname: '爆破测试手',
-      score: 305,
-      splits,
-      durationMs: 10000
-    })
-  }).then((r) => r.json());
-  assert.equal(scoreRes.ok, true);
-  assert.equal(scoreRes.isNewBest, true);
-  assert.equal(scoreRes.rank, 2); // seed_01 has 308
-
-  // 3. Reject cheater score
-  const badRes = await fetch(base + '/api/score', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId: 'cheater', nickname: '外挂', score: 999 })
-  });
-  assert.equal(badRes.status, 400);
-
-  // 4. Create community post & toggle like
-  const postRes = await fetch(base + '/api/posts', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      userId: 'tester_1',
-      nickname: '爆破测试手',
-      score: 305,
-      splits,
-      text: '💥 成功打爆300下气球打卡！'
-    })
-  }).then((r) => r.json());
-  assert.equal(postRes.ok, true);
-  assert.equal(postRes.post.score, 305);
-
-  const likeRes = await fetch(base + '/api/posts/' + postRes.post.id + '/like', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId: 'tester_2' })
-  }).then((r) => r.json());
-  assert.equal(likeRes.ok, true);
-  assert.equal(likeRes.likes, 1);
-  assert.equal(likeRes.liked, true);
-
-  // 5. Create async challenge & record attempt
-  const chRes = await fetch(base + '/api/challenges', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId: 'tester_1', nickname: '测试快手', score: 100, splits })
-  }).then((r) => r.json());
-  assert.equal(chRes.ok, true);
-  const attRes = await fetch(base + '/api/challenges/' + chRes.challenge.id + '/attempt', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ userId: 'tester_2', nickname: '挑战者', score: 104 })
-  }).then((r) => r.json());
-  assert.equal(attRes.ok, true);
-  assert.equal(attRes.attempt.win, true);
-
-  // 6. WebSocket 1v1 room creation, join, and ready -> countdown
-  const c1 = await createTestClient(port);
-  const c2 = await createTestClient(port);
-  t.after(() => {
-    c1.close();
-    c2.close();
-  });
-
-  await c1.nextMessage((m) => m.type === 'welcome');
-  await c2.nextMessage((m) => m.type === 'welcome');
-
-  c1.send({ type: 'create_room', userId: 'p1', nickname: '大拇指1号' });
-  const created = await c1.nextMessage((m) => m.type === 'room_update');
-  assert.match(created.roomCode, /^\d{4}$/);
-
-  c2.send({ type: 'join_room', userId: 'p2', nickname: '大拇指2号', roomCode: created.roomCode });
-  const joined = await c2.nextMessage((m) => m.type === 'room_update' && m.players.length === 2);
-  assert.equal(joined.players.length, 2);
-
-  c1.send({ type: 'ready', userId: 'p1', ready: true });
-  c2.send({ type: 'ready', userId: 'p2', ready: true });
-  const cd = await c1.nextMessage((m) => m.type === 'countdown');
-  assert.equal(cd.count, 3);
+    try { fs.unlinkSync(tmpStore); } catch (_e) {}
+  }
 });

@@ -1,754 +1,867 @@
 'use strict';
 
-const core = require('../../utils/game-core');
+const Core = require('../../utils/game-core');
 const api = require('../../utils/api');
-const { WxPkClient } = require('../../utils/pk-ws');
 
-const app = getApp();
+const PROFILE_KEY = 'tap10_wx_v3_profile';
+const AVATAR_OPTIONS = ['😊', '🦊', '🐱', '🐶', '🐼', '🐰', '🐸', '🦁', '⚡', '👑'];
 
-function buildBars(splits, maxHeightRpx) {
-  const norm = core.normalizeSplits(splits, splits.reduce((a, b) => a + b, 0));
-  const peak = Math.max.apply(null, norm.concat([10]));
-  return norm.map((v, idx) => ({
-    idx,
-    v,
-    h: Math.max(8, Math.round((v / peak) * maxHeightRpx)),
-    isPeak: v === peak && v > 0
-  }));
+function loadProfile() {
+  const def = {
+    userId: 'wx_' + Math.random().toString(36).slice(2, 10),
+    nickname: '打气侠',
+    avatar: '😊',
+    thumbPos: 'right',
+    skinId: 'classic',
+    stats: { burstCount: 0, bestBurstMs: null, maxCombo: 0, pkWins: 0 }
+  };
+  try {
+    const raw = wx.getStorageSync(PROFILE_KEY);
+    if (raw && typeof raw === 'object') {
+      return Object.assign(def, raw, { stats: Object.assign(def.stats, raw.stats || {}) });
+    }
+  } catch (_e) {}
+  return def;
 }
 
 Page({
   data: {
-    safeTop: 44,
-    safeBottom: 20,
-    isCloudMode: false,
-    auditSafeMode: true,
-    activeTab: 'play',
-    nickname: '打气选手',
-    bestScore: 0,
-    onlineCount: 1,
-    myRank: null,
+    safeTopPx: 44,
+    capsuleRightPad: 100,
+    isCloudMode: api.isCloudMode(),
+    activeTab: 'solo',
+    screenShake: false,
+
+    userId: '',
+    nickname: '打气侠',
+    avatar: '😊',
     thumbPos: 'right',
-    hapticOn: true,
-    // Solo balloon state
-    runStatus: 'idle',
-    taps: 0,
-    balloonScale: 0.46,
-    balloonPct: 0,
-    balloonDanger: 0,
-    balloonBurst: false,
-    burstTimeText: '气球爆掉了！继续冲榜',
-    timerText: '10.00',
-    timerPct: 100,
-    timerUrgent: false,
-    cpsText: '0.0',
-    hintText: '每按一下气球变大一点，10秒内够 300 下就爆掉',
-    tapPop: false,
-    tapPressed: false,
-    shadowOpponent: null,
-    shadowOppNow: 0,
-    shadowBarPct: 50,
-    // Result
-    showResult: false,
-    lastRun: null,
-    // Name modal
-    showNameModal: false,
-    nameDraft: '',
+    skinId: 'classic',
+    activeSkin: Core.BALLOON_SKINS[0],
+    bestBurstText: '目标 10s 内打爆',
+
+    // Solo
+    soloTimerText: '0.00s',
+    soloUrgent: false,
+    soloPressure: 0,
+    soloScale: 0.52,
+    soloDanger: 0,
+    soloPopped: false,
+    soloPressing: false,
+    soloZone: 'idle',
+    soloChargeDeg: 0,
+    soloRingColor: '#F5B742',
+    soloBtnLabel: '打气',
+    soloBtnSub: '按住蓄力',
+    soloHint: '短按狂点 +1 · 长按到金环松手暴冲',
+    soloFeedbackText: '',
+    soloFeedbackClass: '',
+    showResultModal: false,
+    lastResult: { tier: Core.RANKS[5], mainScore: '0.00s', subText: '', perfectCount: 0, maxCombo: 0, rankText: '--', unlockText: '' },
+
     // PK
-    pkTab: 'live',
-    pkView: 'lobby',
-    pkStatus: 'idle',
+    pkMode: 'ai',
+    aiDiff: 'balanced',
+    pkP1Name: '打气侠',
+    pkP2Name: '节奏达人',
+    pkP2Avatar: '🦊',
+    pkP1Total: 0,
+    pkP2Total: 0,
+    pkP1Active: true,
+    pkP2Active: false,
+    pkTurnLabel: '轮到你 · 0/10 · 12s',
+    pkPressure: 0,
+    pkScale: 0.54,
+    pkDanger: 0,
+    pkPopped: false,
+    pkTensionText: '每回合打 1~10 下后交棒 · 打爆即出局',
+    pkFeedbackText: '',
+    pkFeedbackClass: '',
+    pkCanAct: true,
+    pkCanPass: false,
+    pkPressing: false,
+    pkZone: 'idle',
+    pkChargeDeg: 0,
+    pkRingColor: '#F5B742',
     pkRoomCode: '',
-    joinCode: '',
-    pkMeName: '我',
-    pkOppName: '等待加入…',
-    pkMeScore: 0,
-    pkOppScore: 0,
-    pkMeScale: 0.46,
-    pkOppScale: 0.46,
-    pkMeBurst: false,
-    pkOppBurst: false,
-    pkMeState: '未准备',
-    pkOppState: '空位',
-    pkTimerText: '10.00',
-    pkStatusLabel: '等待对手',
-    pkBarPct: 50,
-    pkReadyBtnText: '准备开始',
-    pkReadyDisabled: false,
-    pkCircleLabel: '等',
-    pkPressed: false,
-    pkPop: false,
-    challengeCodeInput: '',
-    shadowPresets: [],
-    // Rank
-    rankPeriod: 'day',
-    rankList: [],
-    myRankSummary: '完成一局即可上榜',
-    myPeriodBest: '--',
+    pkRoomStatusText: '',
+    pkShowReady: false,
+    roomInput: '',
+    showPkResult: false,
+    pkResBadge: '',
+    pkResTitle: '',
+    pkResDesc: '',
+
     // Community
-    presetSlogans: core.PRESET_SLOGANS,
-    postDraft: core.PRESET_SLOGANS[0],
-    composerTag: '先打气一局即可晒战绩',
-    posts: []
+    commSub: 'daily',
+    daily: null,
+    dailyCooldownSec: 0,
+    dailyCountdownText: '--:--:--',
+    isMeCulprit: false,
+    shameExcuses: Core.SHAME_EXCUSES,
+    quickRoasts: Core.ROAST_REACTIONS,
+    dailyFeed: [],
+    rankPeriod: 'day',
+    myRankBanner: '我的极速纪录：暂未上榜',
+    rankList: [],
+
+    // Modals
+    showSkinModal: false,
+    skinCards: [],
+    showProfileModal: false,
+    draftName: '打气侠',
+    draftAvatar: '😊',
+    avatarOptions: AVATAR_OPTIONS
   },
 
-  onLoad(options) {
-    const g = app.globalData;
-    const isCloud = api.isCloudMode();
-    const presets = core.SHADOW_PRESETS.map((item) => {
-      const t = core.getTier(item.score);
-      return Object.assign({}, item, { tierBg: t.bg, tierColor: t.color });
-    });
-
-    this.setData({
-      safeTop: g.safeTop,
-      safeBottom: g.safeBottom,
-      isCloudMode: isCloud,
-      auditSafeMode: api.isAuditSafeMode(),
-      pkTab: isCloud ? 'shadow' : 'live',
-      nickname: g.nickname,
-      bestScore: g.bestScore,
-      thumbPos: g.thumbPos,
-      hapticOn: g.hapticOn,
-      shadowPresets: presets,
-      composerTag: g.bestScore > 0 ? ('附带最佳：' + g.bestScore + ' 下') : '先打气一局即可晒战绩'
-    });
-
-    this._splits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    this._startAt = 0;
-    this._lastTapAt = 0;
-    this._burstAtMs = null;
-    this._finishedAt = 0;
-    this._timer = null;
-    this._pkLocalTaps = 0;
-    this._pkLastTapAt = 0;
-    this._pkBurstPlayed = false;
-    this._pkClient = new WxPkClient();
-    this._pkClient.onMessage = (msg) => this._handleWsMessage(msg);
-    this._pkClient.onStatus = (status, err) => {
-      if (status === 'error' && this.data.activeTab === 'pk' && this.data.pkTab === 'live') {
-        wx.showToast({ title: err || '联机连接失败', icon: 'none' });
-      }
-    };
-
-    this._bootstrap();
-    this._handleLaunchParams(options || {});
+  onLoad() {
+    this._profile = loadProfile();
+    this._initSafeArea();
+    this._syncProfileToData();
+    this._resetSolo();
+    this._startLocalPk();
+    this._loadCommunity();
+    this._clockTimer = setInterval(() => this._onSecondTick(), 1000);
   },
 
   onUnload() {
-    this._clearSoloTimer();
-    if (this._pkClient) this._pkClient.close();
-    this._setKeepScreenOn(false);
-  },
-
-  _handleLaunchParams(options) {
-    if (options.challenge) {
-      api.getChallenge(options.challenge).then((res) => {
-        if (res && res.ok && res.challenge) {
-          this._startShadowOpponent({
-            nickname: res.challenge.nickname,
-            score: res.challenge.score,
-            splits: res.challenge.splits,
-            challengeId: res.challenge.id
-          });
-          wx.showToast({ title: '收到 ' + res.challenge.nickname + ' 的打气约战', icon: 'none' });
-        }
-      }).catch(() => {});
-    } else if (options.room && !this.data.isCloudMode) {
-      this.setData({ activeTab: 'pk', pkTab: 'live', joinCode: String(options.room) });
-      this._wsSend({ type: 'join_room', roomCode: String(options.room) });
+    this._clearSoloTimers();
+    this._clearPkTimers();
+    if (this._clockTimer) clearInterval(this._clockTimer);
+    if (this._socket) {
+      try { this._socket.close(); } catch (_e) {}
     }
   },
 
-  _setKeepScreenOn(on) {
-    try { wx.setKeepScreenOn({ keepScreenOn: Boolean(on) }); } catch (_err) {}
+  onShareAppMessage() {
+    if (this.data.activeTab === 'community' && this.data.daily && this.data.daily.exploded && this.data.daily.culprit) {
+      return {
+        title: '😂 今日全服气球被「' + this.data.daily.culprit.nickname + '」打爆挂墙啦，快来嘲笑！',
+        path: '/pages/index/index'
+      };
+    }
+    const best = this._profile.stats.bestBurstMs
+      ? ('我 ' + Core.formatSeconds(this._profile.stats.bestBurstMs) + ' 打爆了 300 气球，敢来破纪录吗？')
+      : '10 秒极速打爆气球 + 拆弹 PK，你能扛住第几下？';
+    return { title: best, path: '/pages/index/index' };
   },
 
-  _vibrate(isBurst) {
-    if (!this.data.hapticOn) return;
+  _initSafeArea() {
     try {
-      if (isBurst) wx.vibrateLong({});
-      else wx.vibrateShort({ type: 'light' });
-    } catch (_err) {}
+      const win = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync();
+      const cap = wx.getMenuButtonBoundingClientRect ? wx.getMenuButtonBoundingClientRect() : null;
+      const top = cap ? cap.top : ((win.statusBarHeight || 24) + 6);
+      const rightPad = cap && win.windowWidth ? (win.windowWidth - cap.left + 8) : 96;
+      this.setData({ safeTopPx: top, capsuleRightPad: rightPad });
+    } catch (_e) {}
   },
 
-  _bootstrap() {
-    api.bootstrap({ period: this.data.rankPeriod, userId: app.globalData.userId })
-      .then((res) => {
-        if (!res || !res.ok) return;
-        this.setData({
-          onlineCount: res.onlineCount || 1,
-          myRank: res.leaderboard ? res.leaderboard.myRank : this.data.myRank
-        });
-        if (res.leaderboard) this._applyLeaderboard(res.leaderboard);
-        if (res.posts) this._applyPosts(res.posts);
-      })
-      .catch(() => {});
+  _saveProfile() {
+    try { wx.setStorageSync(PROFILE_KEY, this._profile); } catch (_e) {}
   },
 
-  openAbout() {
-    if (this.data.runStatus === 'running') return;
-    wx.navigateTo({ url: '/pages/about/about' });
+  _syncProfileToData() {
+    const p = this._profile;
+    const skin = Core.getSkinById(p.skinId);
+    const unlocked = Core.getUnlockedSkinIds(p.stats);
+    const skinCards = Core.BALLOON_SKINS.map((s) => Object.assign({}, s, { unlocked: unlocked.indexOf(s.id) !== -1 }));
+    this.setData({
+      userId: p.userId,
+      nickname: p.nickname,
+      avatar: p.avatar,
+      thumbPos: p.thumbPos || 'right',
+      skinId: skin.id,
+      activeSkin: skin,
+      skinCards,
+      bestBurstText: p.stats.bestBurstMs ? ('最快 ' + Core.formatSeconds(p.stats.bestBurstMs)) : '目标 10s 内打爆'
+    });
   },
 
-  onSwitchTab(e) {
-    if (this.data.runStatus === 'running' || this.data.pkStatus === 'playing') return;
+  _vibrate(level) {
+    try {
+      if (level === 'burst') wx.vibrateLong();
+      else wx.vibrateShort({ type: level || 'light' });
+    } catch (_e) {}
+  },
+
+  _shake() {
+    this.setData({ screenShake: true });
+    setTimeout(() => this.setData({ screenShake: false }), 320);
+  },
+
+  switchTab(e) {
     const tab = e.currentTarget.dataset.tab;
-    if (!tab) return;
     this.setData({ activeTab: tab });
-    if (tab === 'rank') this._loadLeaderboard(this.data.rankPeriod);
-    if (tab === 'community') this._loadPosts();
-    if (tab === 'pk' && !this.data.isCloudMode) this._pkClient.connect();
+    if (tab === 'community') this._loadCommunity();
   },
 
-  setThumbPos(e) {
-    const pos = e.currentTarget.dataset.pos;
-    if (!pos) return;
-    app.globalData.thumbPos = pos;
-    app.saveProfile();
-    this.setData({ thumbPos: pos });
-  },
-
-  toggleHaptic() {
-    const next = !this.data.hapticOn;
-    app.globalData.hapticOn = next;
-    app.saveProfile();
-    this.setData({ hapticOn: next });
-  },
-
-  openNameModal() {
-    if (this.data.runStatus === 'running') return;
-    this.setData({ showNameModal: true, nameDraft: this.data.nickname });
-  },
-
-  closeNameModal() { this.setData({ showNameModal: false }); },
-  onNameDraftInput(e) { this.setData({ nameDraft: e.detail.value }); },
-
-  saveNickname() {
-    const clean = core.sanitizeNickname(this.data.nameDraft);
-    app.globalData.nickname = clean;
-    app.saveProfile();
-    this.setData({ nickname: clean, showNameModal: false });
-    wx.showToast({ title: '昵称已更新', icon: 'none' });
-  },
-
-  // ===== SOLO & SHADOW BALLOON PUMP =====
-  _clearSoloTimer() {
-    if (this._timer) { clearInterval(this._timer); this._timer = null; }
+  // ============ Tab 1: 单人极速打气 ============
+  _clearSoloTimers() {
+    if (this._soloTimer) {
+      clearInterval(this._soloTimer);
+      this._soloTimer = null;
+    }
   },
 
   _resetSolo() {
-    this._clearSoloTimer();
-    this._splits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    this._startAt = 0;
-    this._lastTapAt = 0;
-    this._burstAtMs = null;
-    const opp = this.data.shadowOpponent;
+    this._clearSoloTimers();
+    this._soloStatus = 'idle';
+    this._soloStartAt = 0;
+    this._soloPressure = 0;
+    this._soloCombo = 0;
+    this._soloMaxCombo = 0;
+    this._soloPerfects = 0;
+    this._soloPressStart = 0;
+    this._soloPressing = false;
     this.setData({
-      runStatus: 'idle',
-      taps: 0,
-      balloonScale: 0.46,
-      balloonPct: 0,
-      balloonDanger: 0,
-      balloonBurst: false,
-      burstTimeText: '气球爆掉了！继续冲榜',
-      timerText: '10.00',
-      timerPct: 100,
-      timerUrgent: false,
-      cpsText: '0.0',
-      shadowOppNow: 0,
-      shadowBarPct: 50,
-      hintText: opp
-        ? ('迎战 ' + opp.nickname + '（' + opp.score + '下），第 1 下即刻打气')
-        : '每按一下气球变大一点，10秒内够 300 下就爆掉'
+      soloTimerText: '0.00s',
+      soloUrgent: false,
+      soloPressure: 0,
+      soloScale: 0.52,
+      soloDanger: 0,
+      soloPopped: false,
+      soloPressing: false,
+      soloZone: 'idle',
+      soloChargeDeg: 0,
+      soloRingColor: '#F5B742',
+      soloBtnLabel: '打气',
+      soloBtnSub: '按住蓄力',
+      soloHint: '短按狂点 +1 · 长按到金环松手暴冲',
+      soloFeedbackText: ''
     });
   },
 
-  _startShadowOpponent(opp) {
-    this.setData({ shadowOpponent: opp, activeTab: 'play' }, () => { this._resetSolo(); });
-  },
-
-  exitShadow() {
-    this.setData({ shadowOpponent: null }, () => { this._resetSolo(); });
-  },
-
-  onSoloTapStart(e) {
-    if (this.data.runStatus === 'finished') return;
-    const now = Date.now();
-
-    if (this.data.runStatus === 'idle') {
-      this._startAt = now;
-      this._lastTapAt = 0;
-      this._burstAtMs = null;
-      this._splits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      this._setKeepScreenOn(true);
-      this.setData({
-        runStatus: 'running',
-        taps: 0,
-        hintText: '疯狂打气！冲刺 300 下把气球打爆'
-      });
-      this._clearSoloTimer();
-      this._timer = setInterval(() => this._tickSolo(), 33);
+  onSoloTouchStart() {
+    if (this._soloStatus === 'finished') return;
+    if (this._soloStatus === 'idle') {
+      this._soloStatus = 'playing';
+      this._soloStartAt = Date.now();
+      this.setData({ soloHint: '金环亮起立即松手 = 连击暴冲！' });
+      this._soloTimer = setInterval(() => this._tickSolo(), 33);
     }
-
-    if (now - this._lastTapAt < core.MIN_TAP_INTERVAL_MS) return;
-    const elapsed = now - this._startAt;
-    if (elapsed >= core.DURATION_MS) return;
-    if (this.data.taps >= core.MAX_VALID_TAPS) return;
-
-    const delta = Math.max(1, Math.min(3, (e && e.changedTouches && e.changedTouches.length) || 1));
-    const secIdx = Math.min(9, Math.max(0, Math.floor(elapsed / 1000)));
-    const allowedDelta = Math.min(
-      delta,
-      core.MAX_SECOND_TAPS - this._splits[secIdx],
-      core.MAX_VALID_TAPS - this.data.taps
-    );
-    if (allowedDelta <= 0) return;
-
-    this._lastTapAt = now;
-    this._splits[secIdx] += allowedDelta;
-    const prevTaps = this.data.taps;
-    const nextTaps = prevTaps + allowedDelta;
-    const m = core.getBalloonMetrics(nextTaps);
-    const justBurst = prevTaps < core.BALLOON_BURST_TAPS && nextTaps >= core.BALLOON_BURST_TAPS;
-
-    const patch = {
-      taps: nextTaps,
-      balloonScale: m.scale,
-      balloonPct: m.pct,
-      balloonDanger: m.dangerLevel,
-      balloonBurst: m.burst,
-      tapPressed: true,
-      tapPop: true
-    };
-    if (justBurst) {
-      this._burstAtMs = elapsed;
-      patch.burstTimeText = (elapsed / 1000).toFixed(2) + ' 秒打爆气球！继续冲榜';
-      patch.hintText = '💥 气球爆掉了！剩余时间继续狂点刷高分';
-    }
-
-    this._vibrate(justBurst);
-    this.setData(patch);
-    setTimeout(() => { this.setData({ tapPop: false }); }, 50);
+    if (this._soloPressing) return;
+    this._soloPressing = true;
+    this._soloPressStart = Date.now();
+    this.setData({ soloPressing: true });
   },
 
-  onSoloTapEnd() {
-    if (this.data.tapPressed) this.setData({ tapPressed: false });
+  onSoloTouchEnd(e) {
+    if (!this._soloPressing || this._soloStatus !== 'playing') return;
+    const holdMs = Date.now() - this._soloPressStart;
+    const touches = (e && e.changedTouches && e.changedTouches.length) ? e.changedTouches.length : 1;
+    this._finishSoloPress(holdMs, touches);
   },
 
   _tickSolo() {
-    if (this.data.runStatus !== 'running') return;
-    const elapsed = Date.now() - this._startAt;
-    const remaining = Math.max(0, core.DURATION_MS - elapsed);
-    const update = {
-      timerText: (remaining / 1000).toFixed(2),
-      timerPct: Number(((remaining / core.DURATION_MS) * 100).toFixed(1)),
-      timerUrgent: remaining <= 3000,
-      cpsText: elapsed > 120 ? (this.data.taps / (elapsed / 1000)).toFixed(1) : '0.0'
+    if (this._soloStatus !== 'playing') return;
+    const now = Date.now();
+    const elapsed = Math.min(Core.DURATION_MS, now - this._soloStartAt);
+    const patch = {
+      soloTimerText: Core.formatSeconds(elapsed),
+      soloUrgent: elapsed >= 7500
     };
 
-    if (this.data.shadowOpponent) {
-      const oppNow = core.getShadowProgress(this.data.shadowOpponent.splits, elapsed);
-      const total = this.data.taps + oppNow;
-      update.shadowOppNow = oppNow;
-      update.shadowBarPct = total > 0 ? Math.max(12, Math.min(88, Math.round((this.data.taps / total) * 100))) : 50;
-    }
-
-    this.setData(update);
-    if (remaining <= 0) this._finishSolo();
-  },
-
-  _finishSolo() {
-    this._clearSoloTimer();
-    this._setKeepScreenOn(false);
-    this._finishedAt = Date.now();
-
-    const score = this.data.taps;
-    const splits = this._splits.slice();
-    const analysis = core.analyzeRun(score, splits);
-    const code = core.encodeChallengeCode(Math.max(1, score), splits);
-    const isNewBest = score > app.globalData.bestScore;
-    if (isNewBest) {
-      app.globalData.bestScore = score;
-      app.saveProfile();
-    }
-
-    const burstSummary = analysis.burst
-      ? ('💥 恭喜！10 秒内成功打爆 300 下气球' + (this._burstAtMs ? ('（' + (this._burstAtMs / 1000).toFixed(2) + ' 秒）') : ''))
-      : ('气球膨胀至 ' + analysis.balloon.pct + '% · 距打爆还差 ' + analysis.balloon.remaining + ' 下');
-
-    let pkSummary = '';
-    const opp = this.data.shadowOpponent;
-    if (opp) {
-      const diff = score - opp.score;
-      if (diff > 0) pkSummary = '战胜 ' + opp.nickname + '（领先 +' + diff + ' 下）';
-      else if (diff < 0) pkSummary = '惜败 ' + opp.nickname + '（相差 ' + Math.abs(diff) + ' 下）';
-      else pkSummary = '与 ' + opp.nickname + ' 打成平手（' + score + ' 下）';
-    }
-
-    const lastRun = {
-      score,
-      burst: analysis.burst,
-      burstSummary,
-      splits,
-      tier: analysis.tier,
-      analysis,
-      challengeCode: code,
-      isNewBest,
-      pkSummary,
-      rankText: this.data.myRank ? ('#' + this.data.myRank) : '同步中',
-      bars: buildBars(splits, 68)
-    };
-
-    this.setData({
-      runStatus: 'finished',
-      timerText: '0.00',
-      timerPct: 0,
-      bestScore: app.globalData.bestScore,
-      composerTag: '附带战绩：' + score + ' 下' + (analysis.burst ? ' 💥已爆' : ''),
-      lastRun,
-      showResult: true
-    });
-
-    if (score > 0) {
-      api.submitScore({
-        userId: app.globalData.userId,
-        nickname: app.globalData.nickname,
-        score,
-        splits,
-        durationMs: core.DURATION_MS
-      }).then((res) => {
-        if (res && res.ok) {
-          this.setData({
-            myRank: res.rank,
-            'lastRun.rankText': res.rank ? ('#' + res.rank) : '--'
-          });
-        }
-      }).catch(() => {
-        this.setData({ 'lastRun.rankText': '离线' });
-      });
-
-      if (opp && opp.challengeId) {
-        api.recordChallengeAttempt(opp.challengeId, {
-          userId: app.globalData.userId,
-          nickname: app.globalData.nickname,
-          score,
-          splits
-        }).catch(() => {});
+    if (this._soloPressing) {
+      const holdMs = now - this._soloPressStart;
+      const vis = Core.getChargeVisualState(holdMs);
+      patch.soloChargeDeg = Math.round(vis.ratio * 360);
+      patch.soloZone = vis.zone;
+      patch.soloRingColor = vis.zone === 'danger' ? '#EF4444' : '#F5B742';
+      if (vis.zone === 'sweet') {
+        patch.soloBtnLabel = '松手!';
+        patch.soloBtnSub = '✨ 黄金暴冲';
+      } else if (vis.zone === 'danger') {
+        patch.soloBtnLabel = '过压!';
+        patch.soloBtnSub = '快松手';
+      } else if (vis.zone === 'charging') {
+        patch.soloBtnLabel = '蓄力…';
+        patch.soloBtnSub = '等金环亮起';
+      }
+      if (holdMs >= Core.CHARGE_CONFIG.overheatAutoMs) {
+        this.setData(patch);
+        this._finishSoloPress(holdMs, 1);
+        return;
       }
     }
+
+    this.setData(patch);
+    if (elapsed >= Core.DURATION_MS) {
+      this._finishSoloRound(false);
+    }
   },
 
-  _canCloseResult() { return Date.now() - this._finishedAt > 550; },
+  _finishSoloPress(holdMs, touchCount) {
+    this._soloPressing = false;
+    const res = Core.evaluateChargeRelease(holdMs, this._soloCombo, 'solo');
+    this._soloCombo = res.nextCombo;
+    if (this._soloCombo > this._soloMaxCombo) this._soloMaxCombo = this._soloCombo;
+    if (res.isPerfect) this._soloPerfects += 1;
 
-  onCloseResult() {
-    if (!this._canCloseResult()) return;
-    this.setData({ showResult: false });
-    this._resetSolo();
+    const gain = res.kind === 'tap' ? Math.min(4, touchCount || 1) : res.gain;
+    this._soloPressure = Math.max(0, this._soloPressure + gain);
+    const metrics = Core.getBalloonMetrics(this._soloPressure, Core.BALLOON_BURST_TAPS, this._profile.skinId);
+
+    if (res.isOverheat) this._vibrate('heavy');
+    else if (res.isPerfect) this._vibrate('medium');
+    else this._vibrate('light');
+
+    const fbText = res.isPerfect && this._soloCombo >= 2 ? (res.label + ' ×' + this._soloCombo) : (res.kind === 'tap' ? ('+' + gain) : res.label);
+    const fbClass = res.isOverheat ? 'overheat' : (res.isPerfect ? 'perfect' : 'tap');
+
+    this.setData({
+      soloPressing: false,
+      soloZone: 'idle',
+      soloChargeDeg: 0,
+      soloRingColor: '#F5B742',
+      soloBtnLabel: '打气',
+      soloBtnSub: '短按/蓄力',
+      soloPressure: metrics.pressure,
+      soloScale: metrics.scale,
+      soloDanger: metrics.dangerLevel,
+      soloFeedbackText: fbText,
+      soloFeedbackClass: fbClass
+    });
+
+    if (this._soloPressure >= Core.BALLOON_BURST_TAPS) {
+      this._finishSoloRound(true);
+    }
+  },
+
+  _finishSoloRound(burst) {
+    if (this._soloStatus === 'finished') return;
+    this._soloStatus = 'finished';
+    this._soloPressing = false;
+    this._clearSoloTimers();
+
+    const finalMs = burst
+      ? Math.max(Core.MIN_VALID_BURST_MS, Math.min(Core.DURATION_MS, Date.now() - this._soloStartAt))
+      : Core.DURATION_MS;
+
+    const prevUnlocked = Core.getUnlockedSkinIds(this._profile.stats);
+    if (burst) {
+      this._vibrate('burst');
+      this._shake();
+      this._profile.stats.burstCount = (this._profile.stats.burstCount || 0) + 1;
+      if (!this._profile.stats.bestBurstMs || finalMs < this._profile.stats.bestBurstMs) {
+        this._profile.stats.bestBurstMs = finalMs;
+      }
+    }
+    if (this._soloMaxCombo > (this._profile.stats.maxCombo || 0)) {
+      this._profile.stats.maxCombo = this._soloMaxCombo;
+    }
+    this._saveProfile();
+    this._syncProfileToData();
+
+    const nextUnlocked = Core.getUnlockedSkinIds(this._profile.stats);
+    const newly = nextUnlocked.filter((id) => prevUnlocked.indexOf(id) === -1);
+    const unlockText = newly.length
+      ? ('🎉 解锁新皮肤：' + newly.map((id) => Core.getSkinById(id).emoji + ' ' + Core.getSkinById(id).name).join('、'))
+      : '';
+
+    const rankScore = Core.toRankScore(burst, finalMs, this._soloPressure);
+    const tier = Core.getTier(rankScore);
+
+    this.setData({
+      soloTimerText: Core.formatSeconds(finalMs),
+      soloPopped: burst,
+      soloPressing: false,
+      soloChargeDeg: 0
+    });
+
+    api.submitScore({
+      userId: this._profile.userId,
+      nickname: this._profile.nickname,
+      avatar: this._profile.avatar,
+      burst,
+      burstMs: burst ? finalMs : null,
+      pressure: Math.max(1, this._soloPressure),
+      maxCombo: this._soloMaxCombo,
+      perfectCount: this._soloPerfects,
+      skinId: this._profile.skinId
+    }).then((res) => {
+      if (res && res.ok && res.rank) {
+        this.setData({ 'lastResult.rankText': '#' + res.rank });
+      }
+    }).catch(() => {});
+
+    setTimeout(() => {
+      this.setData({
+        showResultModal: true,
+        lastResult: {
+          tier,
+          mainScore: burst ? Core.formatSeconds(finalMs) : (this._soloPressure + ' / 300'),
+          subText: burst ? '💥 气球爆破成功！用时越短排名越高' : ('10 秒到！距打爆只差 ' + Math.max(0, 300 - this._soloPressure) + ' 气'),
+          perfectCount: this._soloPerfects,
+          maxCombo: this._soloMaxCombo,
+          rankText: '--',
+          unlockText
+        }
+      });
+    }, burst ? 560 : 200);
   },
 
   onPlayAgain() {
-    if (!this._canCloseResult()) return;
-    this.setData({ showResult: false });
+    this.setData({ showResultModal: false });
     this._resetSolo();
   },
 
-  onResultToCommunity() {
-    if (!this._canCloseResult()) return;
-    this.setData({ showResult: false, activeTab: 'community' });
+  onGoPk() {
+    this.setData({ showResultModal: false, activeTab: 'pk' });
     this._resetSolo();
-    this._loadPosts();
   },
 
-  onCopyMyChallengeCode() {
-    if (!this.data.lastRun) return;
-    const run = this.data.lastRun;
-    const text = run.burst
-      ? ('💥 我10秒打爆了300下气球（共' + run.score + '下）！敢来比拼吗？挑战码：' + run.challengeCode)
-      : ('我10秒给气球打了 ' + run.score + ' 下（' + run.tier.title + '），谁能打爆 300 下？挑战码：' + run.challengeCode);
-    wx.setClipboardData({
-      data: text,
-      success() { wx.showToast({ title: '挑战码已复制', icon: 'none' }); }
-    });
+  // ============ Tab 2: 拆弹 PK ============
+  _clearPkTimers() {
+    if (this._pkTurnTimer) { clearInterval(this._pkTurnTimer); this._pkTurnTimer = null; }
+    if (this._pkChargeTimer) { clearInterval(this._pkChargeTimer); this._pkChargeTimer = null; }
+    if (this._aiTimers) {
+      this._aiTimers.forEach((t) => clearTimeout(t));
+      this._aiTimers = [];
+    }
   },
 
-  // ===== LIVE PK =====
-  switchPkTab(e) { this.setData({ pkTab: e.currentTarget.dataset.mode }); },
-  onJoinCodeInput(e) { this.setData({ joinCode: e.detail.value }); },
-
-  _wsSend(payload) {
-    this._pkClient.send(Object.assign({
-      userId: app.globalData.userId,
-      nickname: app.globalData.nickname
-    }, payload));
+  switchPkMode(e) {
+    const mode = e.currentTarget.dataset.mode;
+    this.setData({ pkMode: mode });
+    if (mode === 'online') {
+      this._clearPkTimers();
+      this._connectSocket();
+    } else {
+      this._startLocalPk();
+    }
   },
 
-  onQuickMatch() { this._wsSend({ type: 'quick_match' }); },
-  onCreateRoom() { this._wsSend({ type: 'create_room' }); },
-  onJoinRoom() {
-    const code = String(this.data.joinCode || '').trim();
-    if (!/^\d{4}$/.test(code)) { wx.showToast({ title: '请输入 4 位房间号', icon: 'none' }); return; }
-    this._wsSend({ type: 'join_room', roomCode: code });
-  },
-  onCancelMatch() { this._wsSend({ type: 'cancel_match' }); },
-  onLeaveRoom() { this._wsSend({ type: 'leave_room' }); this._setKeepScreenOn(false); },
-  onPkReady() {
-    const action = this.data.pkStatus === 'finished' ? 'rematch' : 'ready';
-    this._wsSend({ type: action, ready: true });
+  selectAiDiff(e) {
+    this.setData({ aiDiff: e.currentTarget.dataset.diff });
+    this._startLocalPk();
   },
 
-  onPkTapStart(e) {
-    if (this.data.pkStatus !== 'playing') return;
-    const now = Date.now();
-    if (now - this._pkLastTapAt < core.MIN_TAP_INTERVAL_MS) return;
-    const delta = Math.max(1, Math.min(3, (e && e.changedTouches && e.changedTouches.length) || 1));
-    this._pkLastTapAt = now;
-    this._pkLocalTaps += delta;
-    const m = core.getBalloonMetrics(this._pkLocalTaps);
-    const justBurst = !this._pkBurstPlayed && m.burst;
-    if (justBurst) this._pkBurstPlayed = true;
-    this._vibrate(justBurst);
+  restartLocalPk() {
+    this._startLocalPk();
+  },
+
+  _startLocalPk() {
+    this._clearPkTimers();
+    const span = Core.BOMB_PK_CONFIG.maxLimit - Core.BOMB_PK_CONFIG.minLimit + 1;
+    this._pkSecret = Core.BOMB_PK_CONFIG.minLimit + Math.floor(Math.random() * span);
+    this._pkPressure = 0;
+    this._pkTurn = 0;
+    this._pkTurnTaps = 0;
+    this._pkP1Total = 0;
+    this._pkP2Total = 0;
+    this._pkStatus = 'playing';
+    this._pkTurnRemMs = Core.BOMB_PK_CONFIG.turnDurationMs;
+    this._aiTimers = [];
+    this._renderLocalPk();
+    this._startLocalTurnTimer();
+  },
+
+  _startLocalTurnTimer() {
+    if (this._pkTurnTimer) clearInterval(this._pkTurnTimer);
+    this._pkTurnRemMs = Core.BOMB_PK_CONFIG.turnDurationMs;
+    this._pkTurnTimer = setInterval(() => {
+      if (this._pkStatus !== 'playing' || this.data.pkMode === 'online') return;
+      this._pkTurnRemMs = Math.max(0, this._pkTurnRemMs - 300);
+      this._renderLocalPk();
+      if (this._pkTurnRemMs <= 0 && (this._pkTurn === 0 || this.data.pkMode === 'local')) {
+        if (this._pkTurnTaps === 0) this._applyLocalPkPump(1, 'tap', '超时 +1');
+        if (this._pkStatus === 'playing') this._passLocalTurn();
+      }
+    }, 300);
+  },
+
+  _getAiInfo() {
+    return Core.AI_PROFILES.find((a) => a.id === this.data.aiDiff) || Core.AI_PROFILES[1];
+  },
+
+  _renderLocalPk() {
+    const isLocal = this.data.pkMode === 'local';
+    const ai = this._getAiInfo();
+    const vis = Core.getHiddenBalloonVisual(this._pkPressure, this._pkSecret, 'classic');
+    const canAct = this._pkStatus === 'playing' && (isLocal || this._pkTurn === 0);
+    const sec = Math.ceil(this._pkTurnRemMs / 1000);
+    const who = isLocal ? (this._pkTurn === 0 ? '玩家一' : '玩家二') : (this._pkTurn === 0 ? '轮到你' : '对手中');
     this.setData({
-      pkMeScore: this._pkLocalTaps,
-      pkMeScale: m.scale,
-      pkMeBurst: m.burst,
-      pkPressed: true,
-      pkPop: true
+      pkP1Name: isLocal ? '玩家一' : this._profile.nickname,
+      pkP2Name: isLocal ? '玩家二' : ai.name,
+      pkP2Avatar: isLocal ? '😎' : ai.avatar,
+      pkP1Total: this._pkP1Total,
+      pkP2Total: this._pkP2Total,
+      pkP1Active: this._pkTurn === 0 && this._pkStatus === 'playing',
+      pkP2Active: this._pkTurn === 1 && this._pkStatus === 'playing',
+      pkTurnLabel: who + ' · ' + this._pkTurnTaps + '/10 · ' + sec + 's',
+      pkPressure: this._pkPressure,
+      pkScale: vis.scale,
+      pkDanger: vis.dangerLevel,
+      pkPopped: this._pkStatus === 'finished',
+      pkTensionText: vis.tensionText,
+      pkCanAct: canAct,
+      pkCanPass: canAct && this._pkTurnTaps >= 1
     });
-    setTimeout(() => this.setData({ pkPop: false }), 50);
-    this._wsSend({ type: 'tap', delta });
   },
 
-  onPkTapEnd() {
-    if (this.data.pkPressed) this.setData({ pkPressed: false });
+  onPkTouchStart() {
+    if (!this.data.pkCanAct || this._pkPressing) return;
+    this._pkPressing = true;
+    this._pkPressStart = Date.now();
+    this.setData({ pkPressing: true });
+    this._pkChargeTimer = setInterval(() => {
+      if (!this._pkPressing) return;
+      const holdMs = Date.now() - this._pkPressStart;
+      const vis = Core.getChargeVisualState(holdMs);
+      this.setData({
+        pkChargeDeg: Math.round(vis.ratio * 360),
+        pkZone: vis.zone,
+        pkRingColor: vis.zone === 'danger' ? '#EF4444' : '#F5B742'
+      });
+      if (holdMs >= Core.CHARGE_CONFIG.overheatAutoMs) {
+        this._finishPkPress(holdMs);
+      }
+    }, 33);
   },
 
-  _handleWsMessage(msg) {
-    if (msg.onlineCount) this.setData({ onlineCount: msg.onlineCount });
-    if (msg.type === 'error') { wx.showToast({ title: msg.message || '房间异常', icon: 'none' }); return; }
-    if (msg.type === 'matching') { this.setData({ pkView: 'matching', pkStatus: 'matching' }); return; }
-    if (msg.type === 'match_cancelled' || msg.type === 'left_room') {
-      this.setData({ pkView: 'lobby', pkStatus: 'idle', pkRoomCode: '' });
+  onPkTouchEnd() {
+    if (!this._pkPressing) return;
+    this._finishPkPress(Date.now() - this._pkPressStart);
+  },
+
+  _finishPkPress(holdMs) {
+    this._pkPressing = false;
+    if (this._pkChargeTimer) { clearInterval(this._pkChargeTimer); this._pkChargeTimer = null; }
+    this.setData({ pkPressing: false, pkChargeDeg: 0, pkZone: 'idle' });
+
+    if (this.data.pkMode === 'online') {
+      this._sendSocket({ type: 'bomb_pump', holdMs: Math.round(holdMs) });
       return;
     }
+    const out = Core.evaluateChargeRelease(holdMs, 0, 'bomb');
+    this._applyLocalPkPump(Math.max(1, out.gain), out.kind, out.label);
+  },
 
-    const players = msg.players || [];
-    const me = players.find((p) => p.userId === msg.selfUserId);
-    const opp = players.find((p) => p.userId !== msg.selfUserId);
-    let myScore = me ? me.score : 0;
-    const oppScore = opp ? opp.score : 0;
-    if (msg.status === 'playing' && this._pkLocalTaps > myScore) myScore = this._pkLocalTaps;
-    const myB = core.getBalloonMetrics(myScore);
-    const oppB = core.getBalloonMetrics(oppScore);
-    const total = myScore + oppScore;
-    const barPct = total > 0 ? Math.max(10, Math.min(90, Math.round((myScore / total) * 100))) : 50;
+  _applyLocalPkPump(gain, kind, label) {
+    if (this._pkStatus !== 'playing') return;
+    this._pkTurnTaps += 1;
+    this._pkPressure += gain;
+    if (this._pkTurn === 0) this._pkP1Total += gain;
+    else this._pkP2Total += gain;
 
-    const patch = {
-      pkView: 'arena',
-      pkRoomCode: msg.roomCode || '',
-      pkStatus: msg.status || 'waiting',
-      pkMeName: me ? me.nickname : this.data.nickname,
-      pkOppName: opp ? opp.nickname : '等待好友加入…',
-      pkMeScore: myScore,
-      pkOppScore: oppScore,
-      pkMeScale: myB.scale,
-      pkOppScale: oppB.scale,
-      pkMeBurst: myB.burst,
-      pkOppBurst: oppB.burst,
-      pkBarPct: barPct
-    };
+    this._vibrate(kind === 'perfect' ? 'medium' : 'light');
+    this.setData({ pkFeedbackText: label, pkFeedbackClass: kind === 'perfect' ? 'perfect' : 'tap' });
+    this._renderLocalPk();
 
-    if (msg.status === 'waiting') {
-      this._pkLocalTaps = 0;
-      this._pkBurstPlayed = false;
-      this._setKeepScreenOn(false);
-      patch.pkTimerText = '10.00';
-      patch.pkMeState = me && me.ready ? '已准备' : '未准备';
-      patch.pkOppState = opp ? (opp.ready ? '已准备' : '未准备') : '空位';
-      patch.pkStatusLabel = opp ? '双方准备开打' : '邀请好友进房';
-      patch.pkReadyBtnText = me && me.ready ? '已准备，等对手…' : '准备开始';
-      patch.pkReadyDisabled = Boolean(me && me.ready);
-      patch.pkCircleLabel = '等';
-    } else if (msg.status === 'countdown') {
-      this._pkLocalTaps = 0;
-      this._pkBurstPlayed = false;
-      this._setKeepScreenOn(true);
-      patch.pkTimerText = String(msg.count || 3);
-      patch.pkStatusLabel = '即将开始';
-      patch.pkMeState = '蓄力中';
-      patch.pkOppState = '蓄力中';
-      patch.pkCircleLabel = String(msg.count || 3);
-    } else if (msg.status === 'playing') {
-      const rem = typeof msg.remainingMs === 'number' ? msg.remainingMs : core.DURATION_MS;
-      patch.pkTimerText = (rem / 1000).toFixed(2);
-      patch.pkStatusLabel = '疯狂打气中';
-      patch.pkMeState = myB.burst ? '💥 已打爆' : '充气中';
-      patch.pkOppState = oppB.burst ? '💥 已打爆' : '充气中';
-      patch.pkCircleLabel = '打气';
-    } else if (msg.status === 'finished') {
-      this._setKeepScreenOn(false);
-      patch.pkTimerText = '0.00';
-      patch.pkCircleLabel = '完';
-      patch.pkStatusLabel = msg.isDraw
-        ? '平局！旗鼓相当'
-        : (msg.winnerId === msg.selfUserId ? '你赢了！气球碾压' : '惜败对手');
-      patch.pkMeState = msg.winnerId === msg.selfUserId ? '胜者' : (msg.isDraw ? '平局' : '败北');
-      patch.pkOppState = opp && msg.winnerId === opp.userId ? '胜者' : (msg.isDraw ? '平局' : '败北');
-      patch.pkReadyBtnText = '再来一局';
-      patch.pkReadyDisabled = false;
-      if (me && me.score > app.globalData.bestScore) {
-        app.globalData.bestScore = me.score;
-        app.saveProfile();
-        patch.bestScore = me.score;
+    if (this._pkPressure >= this._pkSecret) {
+      this._finishLocalPk(this._pkTurn);
+      return;
+    }
+    if (this._pkTurnTaps >= Core.BOMB_PK_CONFIG.maxTurnTaps && (this.data.pkMode === 'local' || this._pkTurn === 0)) {
+      this._passLocalTurn();
+    }
+  },
+
+  onPkPass() {
+    if (!this.data.pkCanPass) return;
+    if (this.data.pkMode === 'online') {
+      this._sendSocket({ type: 'bomb_pass' });
+    } else {
+      this._passLocalTurn();
+    }
+  },
+
+  _passLocalTurn() {
+    if (this._pkStatus !== 'playing') return;
+    this._pkTurn = 1 - this._pkTurn;
+    this._pkTurnTaps = 0;
+    this._renderLocalPk();
+    this._startLocalTurnTimer();
+    if (this.data.pkMode === 'ai' && this._pkTurn === 1) {
+      const plan = Core.planAiBombTurn(this._pkPressure, 78, this.data.aiDiff);
+      let delay = 520;
+      const ai = this._getAiInfo();
+      plan.forEach((act) => {
+        const t = setTimeout(() => {
+          if (this._pkStatus !== 'playing' || this._pkTurn !== 1) return;
+          this._applyLocalPkPump(act.gain, act.kind, ai.name + ' +' + act.gain);
+        }, delay);
+        this._aiTimers.push(t);
+        delay += act.delayMs;
+      });
+      this._aiTimers.push(setTimeout(() => {
+        if (this._pkStatus === 'playing' && this._pkTurn === 1) this._passLocalTurn();
+      }, delay + 320));
+    }
+  },
+
+  _finishLocalPk(loserTurn) {
+    this._clearPkTimers();
+    this._pkStatus = 'finished';
+    this._vibrate('burst');
+    this._shake();
+    this._renderLocalPk();
+    const p1Won = loserTurn === 1;
+    if (this.data.pkMode === 'ai' && p1Won) {
+      this._profile.stats.pkWins = (this._profile.stats.pkWins || 0) + 1;
+      this._saveProfile();
+      this._syncProfileToData();
+    }
+    setTimeout(() => {
+      this.setData({
+        showPkResult: true,
+        pkResBadge: p1Won ? '🎉 拆弹成功' : '💥 被炸飞啦',
+        pkResTitle: this.data.pkMode === 'local' ? (p1Won ? '玩家一获胜！' : '玩家二获胜！') : (p1Won ? '你赢了！' : '气球在你手里炸了！'),
+        pkResDesc: '气球在第 ' + this._pkPressure + ' 下轰然炸开（隐藏爆点 ' + this._pkSecret + '）'
+      });
+    }, 520);
+  },
+
+  onPkPlayAgain() {
+    this.setData({ showPkResult: false });
+    if (this.data.pkMode === 'online') this._sendSocket({ type: 'rematch' });
+    else this._startLocalPk();
+  },
+
+  closePkResult() {
+    this.setData({ showPkResult: false });
+  },
+
+  // 联机房间 Socket
+  _connectSocket() {
+    if (this._socket) return;
+    const url = api.getWsUrl();
+    if (!url) return;
+    const sock = wx.connectSocket({ url });
+    this._socket = sock;
+    sock.onMessage((res) => {
+      let msg;
+      try { msg = JSON.parse(res.data); } catch (_e) { return; }
+      this._handleSocketMsg(msg);
+    });
+    sock.onClose(() => { this._socket = null; });
+  },
+
+  _sendSocket(payload) {
+    this._connectSocket();
+    const data = Object.assign({ userId: this._profile.userId, nickname: this._profile.nickname, avatar: this._profile.avatar }, payload);
+    setTimeout(() => {
+      if (this._socket) this._socket.send({ data: JSON.stringify(data) });
+    }, 100);
+  },
+
+  onRoomInput(e) { this.setData({ roomInput: e.detail.value }); },
+  onQuickMatch() { this._sendSocket({ type: 'quick_match' }); },
+  onCreateRoom() { this._sendSocket({ type: 'create_room' }); },
+  onJoinRoom() { this._sendSocket({ type: 'join_room', roomCode: this.data.roomInput }); },
+  onRoomReady() { this._sendSocket({ type: 'ready', ready: true }); },
+  onLeaveRoom() { this._sendSocket({ type: 'leave_room' }); },
+
+  _handleSocketMsg(msg) {
+    if (msg.type === 'error') {
+      wx.showToast({ title: msg.message || '操作失败', icon: 'none' });
+      return;
+    }
+    if (msg.type === 'left_room' || msg.type === 'match_cancelled') {
+      this.setData({ pkRoomCode: '', pkCanAct: false, pkCanPass: false });
+      return;
+    }
+    if (msg.roomCode) {
+      const p1 = msg.players[0] || { nickname: this._profile.nickname, totalPumps: 0 };
+      const p2 = msg.players[1] || { nickname: '等待对手', avatar: '❓', totalPumps: 0 };
+      const myTurn = msg.status === 'playing' && msg.turnUserId === msg.selfUserId;
+      this.setData({
+        pkRoomCode: msg.roomCode,
+        pkRoomStatusText: msg.players.length < 2 ? '把房号发给好友' : (msg.status === 'waiting' ? '点击准备开局' : '对局进行中'),
+        pkShowReady: msg.status === 'waiting' && msg.players.length >= 2,
+        pkP1Name: p1.nickname,
+        pkP1Total: p1.totalPumps || 0,
+        pkP1Active: Boolean(p1.isActiveTurn),
+        pkP2Name: p2.nickname,
+        pkP2Avatar: p2.avatar || '🦊',
+        pkP2Total: p2.totalPumps || 0,
+        pkP2Active: Boolean(p2.isActiveTurn),
+        pkPressure: msg.pressure || 0,
+        pkScale: msg.scale || 0.54,
+        pkDanger: msg.dangerLevel || 0,
+        pkPopped: msg.status === 'finished',
+        pkTensionText: msg.tensionText || '谁打爆谁输！',
+        pkCanAct: myTurn,
+        pkCanPass: myTurn && (msg.turnTaps || 0) >= 1,
+        pkTurnLabel: msg.status === 'playing' ? ((myTurn ? '轮到你' : '对手中') + ' · ' + (msg.turnTaps || 0) + '/10') : '等待中'
+      });
+      if (msg.type === 'match_result') {
+        this._vibrate('burst');
+        this._shake();
+        const iWon = msg.winnerId === msg.selfUserId;
+        this.setData({
+          showPkResult: true,
+          pkResBadge: iWon ? '🎉 联机拆弹获胜' : '💥 被炸飞啦',
+          pkResTitle: iWon ? '你赢了！' : '气球在你手里炸了！',
+          pkResDesc: (msg.loserName || '对手') + ' 在第 ' + msg.pressure + ' 下引爆（爆点 ' + msg.secretLimit + '）'
+        });
       }
     }
-
-    this.setData(patch);
-    if (msg.type === 'opponent_left') wx.showToast({ title: '对手已离开房间', icon: 'none' });
   },
 
-  // ===== SHADOW CODE PK =====
-  onChallengeCodeInput(e) { this.setData({ challengeCodeInput: e.detail.value }); },
-  onStartCodePk() {
-    const decoded = core.decodeChallengeCode(this.data.challengeCodeInput);
-    if (!decoded.ok) { wx.showToast({ title: decoded.reason, icon: 'none' }); return; }
-    this._startShadowOpponent({ nickname: '挑战码对手', score: decoded.score, splits: decoded.splits });
-  },
-  onStartPresetPk(e) {
-    const preset = this.data.shadowPresets[Number(e.currentTarget.dataset.idx)];
-    if (preset) this._startShadowOpponent(preset);
+  // ============ Tab 3: 社区每日背锅气球 & 极速榜 ============
+  switchCommSub(e) {
+    const sub = e.currentTarget.dataset.sub;
+    this.setData({ commSub: sub });
+    if (sub === 'rank') this._loadLeaderboard();
+    else this._loadDaily();
   },
 
-  // ===== LEADERBOARD =====
-  onSwitchRankPeriod(e) {
-    const period = e.currentTarget.dataset.period;
-    if (period) this._loadLeaderboard(period);
-  },
-  _loadLeaderboard(period) {
-    this.setData({ rankPeriod: period });
-    api.getLeaderboard({ period, userId: app.globalData.userId })
-      .then((res) => { if (res && res.ok) this._applyLeaderboard(res); })
-      .catch(() => { wx.showToast({ title: '排行榜加载失败', icon: 'none' }); });
-  },
-  _applyLeaderboard(board) {
-    const myId = app.globalData.userId;
-    const list = (board.list || []).map((row) => ({
-      rank: row.rank,
-      userId: row.userId,
-      nickname: row.nickname,
-      score: row.score,
-      splits: row.splits,
-      tier: row.tier || core.getTier(row.score),
-      burstTag: row.score >= core.BALLOON_BURST_TAPS ? '💥已爆 · ' : '',
-      cps: (row.score / 10).toFixed(1),
-      timeAgo: core.formatRelativeTime(row.updatedAt),
-      isMe: row.userId === myId,
-      topCls: row.rank === 1 ? 'top1' : (row.rank === 2 ? 'top2' : (row.rank === 3 ? 'top3' : ''))
-    }));
-    const patch = {
-      rankList: list,
-      myRankSummary: board.myRank ? ('第 ' + board.myRank + ' 名 / 共 ' + board.totalPlayers + ' 人') : '完成一局即可上榜',
-      myPeriodBest: board.myBest ? String(board.myBest) : (app.globalData.bestScore ? String(app.globalData.bestScore) : '--')
-    };
-    if (board.period === 'all' && board.myRank) patch.myRank = board.myRank;
-    this.setData(patch);
-  },
-  onPkFromRank(e) {
-    const row = this.data.rankList[Number(e.currentTarget.dataset.idx)];
-    if (row) this._startShadowOpponent({ nickname: row.nickname, score: row.score, splits: row.splits });
+  switchRankPeriod(e) {
+    this.setData({ rankPeriod: e.currentTarget.dataset.period });
+    this._loadLeaderboard();
   },
 
-  // ===== COMMUNITY =====
-  _loadPosts() {
-    api.listPosts({ userId: app.globalData.userId })
-      .then((res) => { if (res && res.ok) this._applyPosts(res.list || []); })
-      .catch(() => {});
-  },
-  _applyPosts(list) {
-    const formatted = list.map((p) => ({
-      id: p.id,
-      nickname: p.nickname,
-      initial: String(p.nickname || '气').slice(0, 1),
-      score: p.score,
-      splits: p.splits,
-      tier: p.tier || core.getTier(p.score),
-      burstIcon: p.score >= core.BALLOON_BURST_TAPS ? '💥 ' : '',
-      text: p.text,
-      likes: p.likes || 0,
-      liked: Boolean(p.liked),
-      timeAgo: core.formatRelativeTime(p.createdAt),
-      bars: buildBars(p.splits || core.normalizeSplits(null, p.score), 36)
-    }));
-    this.setData({ posts: formatted });
-  },
-  onPostDraftInput(e) { this.setData({ postDraft: e.detail.value }); },
-  onPickSlogan(e) { this.setData({ postDraft: e.currentTarget.dataset.text }); },
-  onPublishPost() {
-    const score = this.data.lastRun ? this.data.lastRun.score : app.globalData.bestScore;
-    if (!score || score <= 0) {
-      wx.showToast({ title: '先打气一局再晒战绩', icon: 'none' });
-      this.setData({ activeTab: 'play' });
-      return;
-    }
-    const splits = this.data.lastRun ? this.data.lastRun.splits : core.normalizeSplits(null, score);
-    api.createPost({
-      userId: app.globalData.userId,
-      nickname: app.globalData.nickname,
-      score,
-      splits,
-      text: this.data.postDraft || core.PRESET_SLOGANS[0]
-    }).then((res) => {
-      if (!res || !res.ok) { wx.showToast({ title: (res && res.error) || '发布失败', icon: 'none' }); return; }
-      wx.showToast({ title: '战绩已发布', icon: 'success' });
-      this._loadPosts();
-    }).catch(() => { wx.showToast({ title: '发布失败，请检查网络', icon: 'none' }); });
-  },
-  onToggleLike(e) {
-    const postId = e.currentTarget.dataset.id;
-    api.toggleLike({ postId, userId: app.globalData.userId }).then((res) => {
+  _loadCommunity() {
+    api.bootstrap({ period: this.data.rankPeriod, userId: this._profile.userId }).then((res) => {
       if (!res || !res.ok) return;
-      const posts = this.data.posts.map((p) => (p.id !== postId ? p : Object.assign({}, p, { likes: res.likes, liked: res.liked })));
-      this.setData({ posts });
+      if (res.dailyBalloon) this._applyDaily(res.dailyBalloon);
+      if (res.leaderboard) this._applyLeaderboard(res.leaderboard);
     }).catch(() => {});
   },
-  onPkFromPost(e) {
-    const post = this.data.posts[Number(e.currentTarget.dataset.idx)];
-    if (post) this._startShadowOpponent({ nickname: post.nickname, score: post.score, splits: post.splits });
+
+  _loadDaily() {
+    api.getDailyBalloon({ userId: this._profile.userId }).then((res) => {
+      if (res && res.ok && res.daily) this._applyDaily(res.daily);
+    }).catch(() => {});
   },
 
-  // ===== WECHAT SHARE =====
-  onShareAppMessage() {
-    if (this.data.pkRoomCode) {
-      return {
-        title: this.data.nickname + ' 邀你 10 秒双人打气球对决（房号 ' + this.data.pkRoomCode + '）',
-        path: '/pages/index/index?room=' + this.data.pkRoomCode
-      };
-    }
-    const score = this.data.lastRun ? this.data.lastRun.score : app.globalData.bestScore;
-    if (score >= core.BALLOON_BURST_TAPS) {
-      return {
-        title: '💥 我 10 秒打爆了 300 下气球（' + score + ' 下），你敢挑战吗？',
-        path: '/pages/index/index'
-      };
-    }
-    if (score > 0) {
-      return {
-        title: '我 10 秒给气球打了 ' + score + ' 下，谁能在 10 秒内打爆 300 下？',
-        path: '/pages/index/index'
-      };
-    }
-    return {
-      title: '10 秒打气球：每按一下变大一点，够 300 下就爆掉！',
-      path: '/pages/index/index'
-    };
+  _loadLeaderboard() {
+    api.getLeaderboard({ period: this.data.rankPeriod, userId: this._profile.userId }).then((res) => {
+      if (res && res.ok) this._applyLeaderboard(res);
+    }).catch(() => {});
   },
 
-  onShareTimeline() {
-    const score = this.data.bestScore || 0;
-    return {
-      title: score >= core.BALLOON_BURST_TAPS
-        ? ('💥 我 10 秒打爆了 300 下气球（' + score + ' 下）！来比拼一下？')
-        : '10 秒打气球 · 够 300 下气球就会爆掉！'
-    };
+  _applyDaily(d) {
+    const items = (d.exploded ? (d.roasts || []) : (d.recentPumps || []).concat(d.roasts || [])).slice(0, 12).map((item) =>
+      Object.assign({}, item, { timeText: Core.formatRelativeTime(item.createdAt) })
+    );
+    this.setData({
+      daily: d,
+      dailyCooldownSec: Math.ceil((d.myCooldownMs || 0) / 1000),
+      dailyCountdownText: Core.formatCountdownHms(Core.getMsUntilNextShanghaiMidnight()),
+      isMeCulprit: Boolean(d.exploded && d.culprit && d.culprit.userId === this._profile.userId),
+      quickRoasts: d.exploded ? Core.ROAST_REACTIONS : Core.PRESET_SLOGANS.slice(4),
+      dailyFeed: items
+    });
+  },
+
+  _applyLeaderboard(lb) {
+    const list = (lb.list || []).map((row) =>
+      Object.assign({}, row, { rankLabel: row.rank <= 3 ? ['🥇', '🥈', '🥉'][row.rank - 1] : String(row.rank) })
+    );
+    this.setData({
+      myRankBanner: lb.myRank ? ('我的排名：第 ' + lb.myRank + ' 名 · 最佳 ' + lb.myBest) : ('当前 ' + (lb.totalPlayers || 0) + ' 位玩家上榜'),
+      rankList: list
+    });
+  },
+
+  onPumpDaily() {
+    if (this.data.daily && this.data.daily.myCooldownMs > 0) return;
+    api.pumpDailyBalloon({
+      userId: this._profile.userId,
+      nickname: this._profile.nickname,
+      avatar: this._profile.avatar,
+      count: 1
+    }).then((res) => {
+      if (res && res.daily) this._applyDaily(res.daily);
+      if (res && res.ok) {
+        if (res.triggeredExplosion) {
+          this._vibrate('burst');
+          this._shake();
+          wx.showToast({ title: '💥 完蛋！你把今日气球打爆挂王座啦', icon: 'none' });
+        } else {
+          this._vibrate('light');
+        }
+      } else if (res && res.error) {
+        wx.showToast({ title: res.error, icon: 'none' });
+      }
+    }).catch(() => wx.showToast({ title: '网络开小差了', icon: 'none' }));
+  },
+
+  onLaughCulprit() {
+    this._vibrate('light');
+    api.laughDailyCulprit({ userId: this._profile.userId }).then((res) => {
+      if (res && res.ok && res.daily) this._applyDaily(res.daily);
+    }).catch(() => {});
+  },
+
+  onPickExcuse(e) {
+    const excuse = e.currentTarget.dataset.text;
+    api.updateCulpritExcuse({ userId: this._profile.userId, excuse }).then((res) => {
+      if (res && res.ok && res.daily) {
+        this._applyDaily(res.daily);
+        wx.showToast({ title: '宣言已更新', icon: 'none' });
+      }
+    }).catch(() => {});
+  },
+
+  onQuickRoast(e) {
+    const text = e.currentTarget.dataset.text;
+    api.postDailyRoast({
+      userId: this._profile.userId,
+      nickname: this._profile.nickname,
+      avatar: this._profile.avatar,
+      text
+    }).then((res) => {
+      if (res && res.ok && res.daily) this._applyDaily(res.daily);
+    }).catch(() => {});
+  },
+
+  onLikeRoast(e) {
+    const roastId = e.currentTarget.dataset.id;
+    api.likeDailyRoast({ roastId, userId: this._profile.userId }).then(() => this._loadDaily()).catch(() => {});
+  },
+
+  _onSecondTick() {
+    if (this.data.activeTab === 'community' && this.data.daily) {
+      const nextCool = Math.max(0, (this.data.daily.myCooldownMs || 0) - 1000);
+      this.setData({
+        dailyCountdownText: Core.formatCountdownHms(Core.getMsUntilNextShanghaiMidnight()),
+        'daily.myCooldownMs': nextCool,
+        dailyCooldownSec: Math.ceil(nextCool / 1000)
+      });
+    }
+  },
+
+  // 皮肤与设置
+  openSkinModal() { this.setData({ showSkinModal: true }); },
+  closeSkinModal() { this.setData({ showSkinModal: false }); },
+  onPickSkin(e) {
+    const id = e.currentTarget.dataset.id;
+    const unlocked = Core.getUnlockedSkinIds(this._profile.stats);
+    if (unlocked.indexOf(id) === -1) {
+      const sk = Core.getSkinById(id);
+      wx.showToast({ title: sk.unlockText, icon: 'none' });
+      return;
+    }
+    this._profile.skinId = id;
+    this._saveProfile();
+    this._syncProfileToData();
+    wx.showToast({ title: '已切换皮肤', icon: 'none' });
+  },
+
+  openProfileModal() {
+    this.setData({
+      showProfileModal: true,
+      draftName: this._profile.nickname,
+      draftAvatar: this._profile.avatar
+    });
+  },
+  closeProfileModal() { this.setData({ showProfileModal: false }); },
+  onNameInput(e) { this.setData({ draftName: e.detail.value }); },
+  onPickAvatar(e) { this.setData({ draftAvatar: e.currentTarget.dataset.ava }); },
+  onPickThumbPos(e) {
+    this._profile.thumbPos = e.currentTarget.dataset.pos;
+    this.setData({ thumbPos: this._profile.thumbPos });
+  },
+  onSaveProfile() {
+    this._profile.nickname = Core.sanitizeNickname(this.data.draftName);
+    this._profile.avatar = this.data.draftAvatar;
+    this._saveProfile();
+    this._syncProfileToData();
+    this.setData({ showProfileModal: false });
+    wx.showToast({ title: '已保存', icon: 'none' });
   }
 });

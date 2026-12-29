@@ -4,51 +4,181 @@
   var DURATION_MS = 10000;
   var BALLOON_BURST_TAPS = 300;
   var MAX_VALID_TAPS = 600;
-  var MAX_SECOND_TAPS = 80;
+  var MAX_SECOND_TAPS = 120;
   var MIN_TAP_INTERVAL_MS = 6;
+  var MIN_VALID_BURST_MS = 1200;
+
+  // 跳一跳式「一钮双玩」长按蓄力参数（毫秒）
+  var CHARGE_CONFIG = {
+    tapMaxMs: 165,          // < 165ms 视为快速短按 (+1)
+    sweetStartMs: 440,      // 440ms ~ 720ms 为金色完美甜区 (PERFECT)
+    sweetEndMs: 720,
+    goodEndMs: 920,         // 720ms ~ 920ms 为偏满缓冲区间 (GOOD)
+    overheatAutoMs: 1060,   // >= 1060ms 自动过压炸膛漏气
+    leakPenalty: 12,
+    perfectBase: 28,
+    perfectStep: 9,
+    perfectMax: 64
+  };
+
+  // 回合制拆弹 PK 参数
+  var BOMB_PK_CONFIG = {
+    minLimit: 48,
+    maxLimit: 112,
+    minTurnTaps: 1,
+    maxTurnTaps: 10,
+    turnDurationMs: 12000,
+    chargePerfectGain: 12,
+    chargeEarlyGain: 5,
+    chargeGoodGain: 8
+  };
+
+  // 社区全服每日大气球参数
+  var DAILY_BALLOON_CONFIG = {
+    minLimit: 220,
+    maxLimit: 380,
+    maxPumpsPerWave: 10,
+    cooldownMs: 60000
+  };
 
   var PRESET_SLOGANS = [
-    '10秒给气球打气，谁能打爆300下？',
-    '气球快撑爆了，大拇指冒烟啦',
-    '💥 成功在10秒内打爆气球！不服来战',
-    '就差一点把气球打爆，求超越',
-    '单手大拇指极限打气，来PK！',
-    '手速热身完毕，下把必爆气球'
+    '4秒内打爆气球，跳一跳老玩家轻松拿捏！',
+    '精准松手三连 PERFECT，气球瞬间撑爆！',
+    '差点憋过头漏气，心跳快停了',
+    '单手大拇指极限蓄力，不服来破我的秒数！',
+    '拆弹 PK 谁敢再按最后一下？',
+    '社区大气球快炸了，兄弟们先上我垫后！'
   ];
 
+  var SHAME_EXCUSES = [
+    '我就想再按一下…',
+    '手滑了兄弟们对不起',
+    '前面那哥们把气打太满了！',
+    '替全服挡了一劫，不客气',
+    '我发誓我只轻轻摸了一下'
+  ];
+
+  var ROAST_REACTIONS = [
+    '哈哈哈哈哈哈直接炸了',
+    '经典手抖现场',
+    '我刚摸完你就炸了😂',
+    '谢谢兄弟替全服挡刀',
+    '今日最佳背锅侠诞生！',
+    '手气太背了哈哈哈哈'
+  ];
+
+  var BALLOON_SKINS = [
+    {
+      id: 'classic',
+      name: '经典珊瑚红',
+      emoji: '🎈',
+      unlockText: '默认解锁',
+      colorStart: '#FF857D',
+      colorMid: '#FF5E5B',
+      colorEnd: '#E84545',
+      knotColor: '#DC3B3E',
+      ringColor: '#F5B742',
+      shards: ['#FF5E5B', '#F5B742', '#FFA89A', '#FDE68A', '#FFFFFF'],
+      pattern: 'solid'
+    },
+    {
+      id: 'puffer',
+      name: '暴躁河豚',
+      emoji: '🐡',
+      unlockText: '首次打爆 300 气球解锁',
+      colorStart: '#FDE68A',
+      colorMid: '#F59E0B',
+      colorEnd: '#D97706',
+      knotColor: '#B45309',
+      ringColor: '#F59E0B',
+      shards: ['#F59E0B', '#FEF3C7', '#F97316', '#38BDF8', '#FFFFFF'],
+      pattern: 'spots'
+    },
+    {
+      id: 'watermelon',
+      name: '脆甜西瓜',
+      emoji: '🍉',
+      unlockText: '单局达成 3 连 PERFECT 解锁',
+      colorStart: '#6EE7B7',
+      colorMid: '#10B981',
+      colorEnd: '#047857',
+      knotColor: '#065F46',
+      ringColor: '#34D399',
+      shards: ['#EF4444', '#10B981', '#1E222B', '#FCA5A5', '#A7F3D0'],
+      pattern: 'stripes'
+    },
+    {
+      id: 'earth',
+      name: '蔚蓝地球',
+      emoji: '🌍',
+      unlockText: '7.5 秒内打爆气球解锁',
+      colorStart: '#7DD3FC',
+      colorMid: '#3B82F6',
+      colorEnd: '#1D4ED8',
+      knotColor: '#1E40AF',
+      ringColor: '#60A5FA',
+      shards: ['#3B82F6', '#34D399', '#FDE68A', '#E0F2FE', '#FFFFFF'],
+      pattern: 'globe'
+    },
+    {
+      id: 'bomb',
+      name: '派对黑炸弹',
+      emoji: '💣',
+      unlockText: '赢下 1 场拆弹 PK 解锁',
+      colorStart: '#525866',
+      colorMid: '#262A34',
+      colorEnd: '#111318',
+      knotColor: '#F97316',
+      ringColor: '#FB923C',
+      shards: ['#F97316', '#EF4444', '#FDE047', '#334155', '#FFFFFF'],
+      pattern: 'fuse'
+    },
+    {
+      id: 'gold',
+      name: '至尊黄金球',
+      emoji: '👑',
+      unlockText: '5.5 秒内极速打爆解锁',
+      colorStart: '#FEF08A',
+      colorMid: '#F5B742',
+      colorEnd: '#CA8A04',
+      knotColor: '#A16207',
+      ringColor: '#FBBF24',
+      shards: ['#FBBF24', '#FEF08A', '#F59E0B', '#FFFFFF', '#FF5E5B'],
+      pattern: 'gold'
+    }
+  ];
+
+  // 段位按「最短爆破时间」优先，未爆按进度分层
   var RANKS = [
-    { min: 300, grade: 'SSS', title: '爆破神指', color: '#7C3AED', bg: '#F3EEFF' },
-    { min: 220, grade: 'SS', title: '临爆大师', color: '#FF2E4D', bg: '#FFF0F3' },
-    { min: 150, grade: 'S', title: '疾风打气王', color: '#EA580C', bg: '#FFF4ED' },
-    { min: 100, grade: 'A', title: '涡轮拇指', color: '#2563EB', bg: '#EFF6FF' },
-    { min: 60, grade: 'B', title: '灵动充气手', color: '#059669', bg: '#ECFDF5' },
-    { min: 0, grade: 'C', title: '萌新打气筒', color: '#64748B', bg: '#F1F5F9' }
+    { minRankScore: 6200, grade: 'SSS', title: '音速爆破神', color: '#B45309', bg: '#FEF3C7' }, // <= 4.80s
+    { minRankScore: 4800, grade: 'SS', title: '黄金节奏王', color: '#E11D48', bg: '#FFE4E6' },  // <= 6.20s
+    { minRankScore: 3200, grade: 'S', title: '极速充气手', color: '#EA580C', bg: '#FFEDD5' },   // <= 7.80s
+    { minRankScore: 1001, grade: 'A', title: '稳健爆破手', color: '#2563EB', bg: '#DBEAFE' },   // <= 10.00s (burst!)
+    { minRankScore: 180, grade: 'B', title: '临爆蓄力手', color: '#059669', bg: '#D1FAE5' },    // 180~299 unburst
+    { minRankScore: 0, grade: 'C', title: '萌新打气筒', color: '#64748B', bg: '#F1F5F9' }
   ];
 
-  var SHADOW_PRESETS = [
+  var AI_PROFILES = [
     {
-      id: 'preset_warm',
-      nickname: '热身充气手',
-      badge: 'B',
-      score: 85,
-      splits: [8, 9, 9, 8, 9, 8, 9, 8, 9, 8],
-      slogan: '先热身打到 85 下，感受气球膨胀！'
+      id: 'cautious',
+      name: '谨慎小鼠',
+      avatar: '🐭',
+      tag: '保守派',
+      desc: '气球一鼓就慌，爱点 1~2 下火速交棒'
     },
     {
-      id: 'preset_pro',
-      nickname: '高压打气王',
-      badge: 'S',
-      score: 180,
-      splits: [18, 19, 18, 18, 18, 18, 18, 18, 17, 18],
-      slogan: '气球已经鼓成大胖子，离爆破只差一步'
+      id: 'balanced',
+      name: '节奏达人',
+      avatar: '🦊',
+      tag: '心理战',
+      desc: '前期蓄力猛灌，临爆前精准试探'
     },
     {
-      id: 'preset_burst',
-      nickname: '爆破传奇',
-      badge: 'SSS',
-      score: 305,
-      splits: [30, 31, 31, 30, 31, 30, 31, 30, 30, 31],
-      slogan: '💥 10 秒内成功打爆 300 下气球！'
+      id: 'gambler',
+      name: '疯狂赌徒',
+      avatar: '🦁',
+      tag: '大心脏',
+      desc: '专爱憋大招逼死对手，非赢即炸'
     }
   ];
 
@@ -63,95 +193,317 @@
     return n;
   }
 
-  function getBalloonMetrics(taps) {
-    var count = Math.max(0, Math.floor(Number(taps) || 0));
-    var progress = clamp(count / BALLOON_BURST_TAPS, 0, 1);
-    var burst = count >= BALLOON_BURST_TAPS;
-    // Perceptual ease curve so early taps grow noticeably while final 200->300 swells dramatically
-    var visualRatio = Math.pow(progress, 0.78);
-    var scale = Number((0.46 + visualRatio * 0.94).toFixed(3));
-    var dangerLevel = 0;
-    if (burst) dangerLevel = 3;
-    else if (count >= 240) dangerLevel = 2;
-    else if (count >= 150) dangerLevel = 1;
+  function hashString(str) {
+    var hash = 2166136261;
+    var s = String(str || '');
+    for (var i = 0; i < s.length; i++) {
+      hash ^= s.charCodeAt(i);
+      hash = (hash * 16777619) >>> 0;
+    }
+    return hash >>> 0;
+  }
 
-    var colorStart = '#FF6B85';
-    var colorEnd = '#FF2E4D';
-    if (dangerLevel === 1) {
-      colorStart = '#FF6B5B';
-      colorEnd = '#FF2848';
-    } else if (dangerLevel >= 2) {
-      colorStart = '#FF5238';
-      colorEnd = '#E1112C';
+  function getShanghaiDateKey(nowMs) {
+    var d = new Date((nowMs || Date.now()) + 8 * 3600 * 1000);
+    var y = d.getUTCFullYear();
+    var m = d.getUTCMonth() + 1;
+    var day = d.getUTCDate();
+    return y + '-' + (m < 10 ? '0' + m : String(m)) + '-' + (day < 10 ? '0' + day : String(day));
+  }
+
+  function getMsUntilNextShanghaiMidnight(nowMs) {
+    var ts = nowMs || Date.now();
+    var shanghaiNow = ts + 8 * 3600 * 1000;
+    var dayMs = 24 * 3600 * 1000;
+    var nextMidnight = (Math.floor(shanghaiNow / dayMs) + 1) * dayMs;
+    return Math.max(0, nextMidnight - shanghaiNow);
+  }
+
+  function formatCountdownHms(ms) {
+    var sec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    return (h < 10 ? '0' + h : String(h)) + ':' +
+      (m < 10 ? '0' + m : String(m)) + ':' +
+      (s < 10 ? '0' + s : String(s));
+  }
+
+  function formatSeconds(ms) {
+    var val = Math.max(0, Number(ms) || 0) / 1000;
+    return val.toFixed(2) + 's';
+  }
+
+  // 无损排分映射：爆破必高于未爆，用时越短排分越高（适配自建榜 + 小红书官方降序整数榜）
+  function toRankScore(burst, burstMs, pressure) {
+    if (burst) {
+      var safeMs = clamp(Math.round(Number(burstMs) || DURATION_MS), MIN_VALID_BURST_MS, DURATION_MS);
+      return 1000 + Math.max(1, DURATION_MS - safeMs);
+    }
+    return clamp(Math.floor(Number(pressure) || 0), 1, BALLOON_BURST_TAPS - 1);
+  }
+
+  function parseRankScore(rankScore) {
+    var s = Math.max(0, Math.floor(Number(rankScore) || 0));
+    if (s > 1000) {
+      var burstMs = clamp(DURATION_MS - (s - 1000), MIN_VALID_BURST_MS, DURATION_MS);
+      return {
+        rankScore: s,
+        burst: true,
+        burstMs: burstMs,
+        pressure: BALLOON_BURST_TAPS,
+        label: formatSeconds(burstMs),
+        shortLabel: (burstMs / 1000).toFixed(2) + 's'
+      };
+    }
+    var p = clamp(s, 0, BALLOON_BURST_TAPS - 1);
+    return {
+      rankScore: s,
+      burst: false,
+      burstMs: null,
+      pressure: p,
+      label: p + ' / ' + BALLOON_BURST_TAPS,
+      shortLabel: p + '气'
+    };
+  }
+
+  function getTier(rankScore) {
+    var s = Math.max(0, Math.floor(Number(rankScore) || 0));
+    var idx = RANKS.length - 1;
+    for (var i = 0; i < RANKS.length; i++) {
+      if (s >= RANKS[i].minRankScore) {
+        idx = i;
+        break;
+      }
+    }
+    var cur = RANKS[idx];
+    var next = idx > 0 ? RANKS[idx - 1] : null;
+    return {
+      grade: cur.grade,
+      title: cur.title,
+      color: cur.color,
+      bg: cur.bg,
+      minRankScore: cur.minRankScore,
+      nextTitle: next ? next.title : null
+    };
+  }
+
+  function getSkinById(skinId) {
+    for (var i = 0; i < BALLOON_SKINS.length; i++) {
+      if (BALLOON_SKINS[i].id === skinId) return BALLOON_SKINS[i];
+    }
+    return BALLOON_SKINS[0];
+  }
+
+  function getUnlockedSkinIds(stats) {
+    var st = stats || {};
+    var unlocked = ['classic'];
+    if ((Number(st.burstCount) || 0) >= 1) unlocked.push('puffer');
+    if ((Number(st.maxCombo) || 0) >= 3) unlocked.push('watermelon');
+    if (st.bestBurstMs && Number(st.bestBurstMs) <= 7500) unlocked.push('earth');
+    if ((Number(st.pkWins) || 0) >= 1) unlocked.push('bomb');
+    if (st.bestBurstMs && Number(st.bestBurstMs) <= 5500) unlocked.push('gold');
+    return unlocked;
+  }
+
+  // 评估跳一跳式「一钮双玩」按住释放结果
+  function evaluateChargeRelease(holdMs, currentCombo, mode) {
+    var ms = Math.max(0, Number(holdMs) || 0);
+    var combo = Math.max(0, Math.floor(Number(currentCombo) || 0));
+    var isBomb = mode === 'bomb';
+
+    if (ms < CHARGE_CONFIG.tapMaxMs) {
+      return {
+        kind: 'tap',
+        gain: 1,
+        nextCombo: combo,
+        label: '+1',
+        isPerfect: false,
+        isOverheat: false
+      };
     }
 
+    if (ms >= CHARGE_CONFIG.overheatAutoMs || ms > CHARGE_CONFIG.goodEndMs) {
+      return {
+        kind: 'overheat',
+        gain: isBomb ? 2 : -CHARGE_CONFIG.leakPenalty,
+        nextCombo: 0,
+        label: isBomb ? '手抖 +2' : ('过压漏气 -' + CHARGE_CONFIG.leakPenalty),
+        isPerfect: false,
+        isOverheat: true
+      };
+    }
+
+    if (ms >= CHARGE_CONFIG.sweetStartMs && ms <= CHARGE_CONFIG.sweetEndMs) {
+      var nextCombo = combo + 1;
+      if (isBomb) {
+        return {
+          kind: 'perfect',
+          gain: BOMB_PK_CONFIG.chargePerfectGain,
+          nextCombo: nextCombo,
+          label: '高压猛灌 +' + BOMB_PK_CONFIG.chargePerfectGain,
+          isPerfect: true,
+          isOverheat: false
+        };
+      }
+      var gain = Math.min(
+        CHARGE_CONFIG.perfectMax,
+        CHARGE_CONFIG.perfectBase + (nextCombo - 1) * CHARGE_CONFIG.perfectStep
+      );
+      return {
+        kind: 'perfect',
+        gain: gain,
+        nextCombo: nextCombo,
+        label: '+' + gain + ' PERFECT!',
+        isPerfect: true,
+        isOverheat: false
+      };
+    }
+
+    if (ms < CHARGE_CONFIG.sweetStartMs) {
+      var earlyRatio = (ms - CHARGE_CONFIG.tapMaxMs) / (CHARGE_CONFIG.sweetStartMs - CHARGE_CONFIG.tapMaxMs);
+      var earlyGain = isBomb
+        ? Math.max(2, Math.round(2 + earlyRatio * (BOMB_PK_CONFIG.chargeEarlyGain - 2)))
+        : Math.max(5, Math.round(5 + earlyRatio * 9));
+      return {
+        kind: 'early',
+        gain: earlyGain,
+        nextCombo: 0,
+        label: '+' + earlyGain,
+        isPerfect: false,
+        isOverheat: false
+      };
+    }
+
+    // 720ms ~ 920ms: GOOD buffer zone
+    var goodGain = isBomb ? BOMB_PK_CONFIG.chargeGoodGain : 16;
+    return {
+      kind: 'good',
+      gain: goodGain,
+      nextCombo: 0,
+      label: '+' + goodGain + ' GOOD',
+      isPerfect: false,
+      isOverheat: false
+    };
+  }
+
+  function getChargeVisualState(holdMs) {
+    var ms = Math.max(0, Number(holdMs) || 0);
+    var ratio = clamp(ms / CHARGE_CONFIG.overheatAutoMs, 0, 1);
+    var zone = 'idle';
+    if (ms >= CHARGE_CONFIG.overheatAutoMs || ms > CHARGE_CONFIG.goodEndMs) {
+      zone = 'danger';
+    } else if (ms >= CHARGE_CONFIG.sweetStartMs && ms <= CHARGE_CONFIG.sweetEndMs) {
+      zone = 'sweet';
+    } else if (ms > CHARGE_CONFIG.sweetEndMs) {
+      zone = 'good';
+    } else if (ms >= CHARGE_CONFIG.tapMaxMs) {
+      zone = 'charging';
+    }
+    return {
+      holdMs: ms,
+      ratio: ratio,
+      zone: zone,
+      inSweetSpot: zone === 'sweet',
+      sweetStartRatio: CHARGE_CONFIG.sweetStartMs / CHARGE_CONFIG.overheatAutoMs,
+      sweetEndRatio: CHARGE_CONFIG.sweetEndMs / CHARGE_CONFIG.overheatAutoMs
+    };
+  }
+
+  function getBalloonMetrics(pressure, target, skinId) {
+    var cap = Math.max(10, Number(target) || BALLOON_BURST_TAPS);
+    var count = Math.max(0, Math.floor(Number(pressure) || 0));
+    var progress = clamp(count / cap, 0, 1);
+    var burst = count >= cap;
+    var visualRatio = Math.pow(progress, 0.8);
+    var scale = Number((0.52 + visualRatio * 0.78).toFixed(3));
+    var dangerLevel = 0;
+    if (burst) dangerLevel = 3;
+    else if (progress >= 0.82) dangerLevel = 2;
+    else if (progress >= 0.56) dangerLevel = 1;
+
+    var skin = getSkinById(skinId);
     return {
       taps: count,
-      target: BALLOON_BURST_TAPS,
-      remaining: Math.max(0, BALLOON_BURST_TAPS - count),
+      pressure: count,
+      target: cap,
+      remaining: Math.max(0, cap - count),
       progress: progress,
       pct: Math.min(100, Math.round(progress * 100)),
       scale: scale,
       burst: burst,
       dangerLevel: dangerLevel,
-      colorStart: colorStart,
-      colorEnd: colorEnd
+      skin: skin,
+      colorStart: skin.colorStart,
+      colorMid: skin.colorMid,
+      colorEnd: skin.colorEnd
     };
   }
 
-  function getTier(score) {
-    var s = Math.max(0, Math.floor(Number(score) || 0));
-    var idx = RANKS.length - 1;
-    for (var i = 0; i < RANKS.length; i++) {
-      if (s >= RANKS[i].min) {
-        idx = i;
-        break;
-      }
-    }
-    var current = RANKS[idx];
-    var next = idx > 0 ? RANKS[idx - 1] : null;
+  // 隐藏爆破点气球的视觉紧张度（绝不暴露真实阈值，仅用相对比例模拟膨胀与颤抖）
+  function getHiddenBalloonVisual(pressure, limit, skinId) {
+    var safeLimit = Math.max(20, Number(limit) || 80);
+    var p = Math.max(0, Math.floor(Number(pressure) || 0));
+    var ratio = clamp(p / safeLimit, 0, 1);
+    var scale = Number((0.54 + Math.pow(ratio, 0.86) * 0.74).toFixed(3));
+    var dangerLevel = 0;
+    if (p >= safeLimit) dangerLevel = 3;
+    else if (ratio >= 0.78) dangerLevel = 2;
+    else if (ratio >= 0.52) dangerLevel = 1;
+    var skin = getSkinById(skinId || 'classic');
     return {
-      grade: current.grade,
-      title: current.title,
-      color: current.color,
-      bg: current.bg,
-      min: current.min,
-      nextScore: next ? next.min : null,
-      nextTitle: next ? next.title : null
+      pressure: p,
+      scale: scale,
+      dangerLevel: dangerLevel,
+      burst: p >= safeLimit,
+      tensionText: dangerLevel === 3 ? '💥 炸了！' : (dangerLevel === 2 ? '极度紧绷 · 随时会爆！' : (dangerLevel === 1 ? '越来越鼓了…' : '手感还挺松软')),
+      skin: skin
     };
   }
 
-  function normalizeSplits(splits, totalScore) {
-    var total = Math.max(0, Math.floor(Number(totalScore) || 0));
-    var out = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    if (Array.isArray(splits) && splits.length === 10) {
-      var sum = 0;
-      for (var i = 0; i < 10; i++) {
-        var v = Math.max(0, Math.floor(Number(splits[i]) || 0));
-        out[i] = v;
-        sum += v;
+  function validateSpeedRun(payload) {
+    var p = payload || {};
+    var burst = Boolean(p.burst);
+    var pressure = Math.floor(Number(p.pressure !== undefined ? p.pressure : p.score) || 0);
+    var burstMs = p.burstMs !== undefined && p.burstMs !== null ? Math.round(Number(p.burstMs)) : null;
+
+    if (burst) {
+      if (!isFinite(burstMs) || burstMs < MIN_VALID_BURST_MS || burstMs > DURATION_MS) {
+        return { ok: false, reason: '爆破计时超出有效范围（1.20s ~ 10.00s）' };
       }
-      if (sum === total) {
-        return out;
+      if (pressure < BALLOON_BURST_TAPS || pressure > MAX_VALID_TAPS) {
+        return { ok: false, reason: '爆破气量数据异常' };
       }
+      return {
+        ok: true,
+        burst: true,
+        burstMs: burstMs,
+        pressure: pressure,
+        rankScore: toRankScore(true, burstMs, pressure)
+      };
     }
-    if (total === 0) return out;
-    var base = Math.floor(total / 10);
-    var rem = total % 10;
-    for (var j = 0; j < 10; j++) {
-      out[j] = base + (j < rem ? 1 : 0);
+
+    if (pressure < 1 || pressure >= BALLOON_BURST_TAPS) {
+      return { ok: false, reason: '有效气量范围应为 1 ~ ' + (BALLOON_BURST_TAPS - 1) };
     }
-    return out;
+    return {
+      ok: true,
+      burst: false,
+      burstMs: null,
+      pressure: pressure,
+      rankScore: toRankScore(false, null, pressure)
+    };
   }
 
+  // 兼容旧 validateRun 签名（用于老接口或测试）
   function validateRun(score, splits, durationMs) {
     var s = Number(score);
-    if (!Number.isInteger(s) || s < 1 || s > MAX_VALID_TAPS) {
-      return { ok: false, reason: '成绩超出有效范围（1~' + MAX_VALID_TAPS + '）' };
+    if (!Number.isInteger(s) || s < 1 || s > 10000) {
+      return { ok: false, reason: '成绩超出有效范围' };
     }
     if (durationMs !== undefined && durationMs !== null) {
       var d = Number(durationMs);
-      if (!isFinite(d) || d < 9200 || d > 11500) {
+      if (!isFinite(d) || d < MIN_VALID_BURST_MS || d > 11500) {
         return { ok: false, reason: '计时时长异常，请重新打气' };
       }
     }
@@ -159,161 +511,100 @@
       if (!Array.isArray(splits) || splits.length !== 10) {
         return { ok: false, reason: '节奏分段数据格式无效' };
       }
-      var sum = 0;
       for (var i = 0; i < 10; i++) {
         var val = Number(splits[i]);
         if (!Number.isInteger(val) || val < 0 || val > MAX_SECOND_TAPS) {
-          return { ok: false, reason: '单秒打气频率异常，疑似非手动操作' };
+          return { ok: false, reason: '单秒打气频率异常' };
         }
-        sum += val;
-      }
-      if (sum !== s) {
-        return { ok: false, reason: '总打气数与分段统计不一致' };
       }
     }
     return { ok: true, reason: '' };
   }
 
-  function analyzeRun(score, splits) {
-    var s = Math.max(0, Math.floor(Number(score) || 0));
-    var norm = normalizeSplits(splits, s);
-    var peak = 0;
-    var firstHalf = 0;
-    var secondHalf = 0;
-    for (var i = 0; i < 10; i++) {
-      if (norm[i] > peak) peak = norm[i];
-      if (i < 5) firstHalf += norm[i];
-      else secondHalf += norm[i];
-    }
-    var avg = s / 10;
-    var variance = 0;
-    for (var j = 0; j < 10; j++) {
-      var diff = norm[j] - avg;
-      variance += diff * diff;
-    }
-    var std = Math.sqrt(variance / 10);
-    var stability = s > 0 ? clamp(Math.round(100 - (std / Math.max(avg, 1)) * 100), 10, 100) : 0;
-    var burst = s >= BALLOON_BURST_TAPS;
-    var rhythmTag = '稳压打气手';
-    if (burst) {
-      rhythmTag = '💥 气球爆破成功';
-    } else if (secondHalf > firstHalf + 8) {
-      rhythmTag = '后程加压爆发';
-    } else if (firstHalf > secondHalf + 10) {
-      rhythmTag = '开局狂轰猛打';
-    } else if (peak >= 24) {
-      rhythmTag = '高压极速泵';
-    }
-    return {
-      score: s,
-      burst: burst,
-      balloon: getBalloonMetrics(s),
-      cps: Number((s / 10).toFixed(1)),
-      peakCps: peak,
-      stability: stability,
-      rhythmTag: rhythmTag,
-      tier: getTier(s),
-      splits: norm
-    };
-  }
+  // 拆弹 PK 智能 AI 决策：返回本次回合动作序列（如短按几次或蓄力猛灌）
+  function planAiBombTurn(currentPressure, estimatedMidLimit, difficulty) {
+    var diff = difficulty || 'balanced';
+    var mid = estimatedMidLimit || 78;
+    var ratio = currentPressure / mid;
+    var actions = [];
 
-  function checksum2(str) {
-    var hash = 2166136261;
-    for (var i = 0; i < str.length; i++) {
-      hash ^= str.charCodeAt(i);
-      hash = (hash * 16777619) >>> 0;
+    if (diff === 'cautious') {
+      var count = ratio > 0.72 ? 1 : (ratio > 0.45 ? 2 : 3);
+      for (var i = 0; i < count; i++) actions.push({ kind: 'tap', gain: 1, delayMs: 360 });
+      return actions;
     }
-    var hex = (hash % 1296).toString(36).toUpperCase();
-    return hex.length < 2 ? '0' + hex : hex;
-  }
 
-  function toHex2(n) {
-    var h = clamp(Math.floor(Number(n) || 0), 0, 255).toString(16).toUpperCase();
-    return h.length < 2 ? '0' + h : h;
-  }
-
-  function encodeChallengeCode(score, splits) {
-    var s = clamp(Math.floor(Number(score) || 0), 1, MAX_VALID_TAPS);
-    var norm = normalizeSplits(splits, s);
-    // Use 20-char hex (2 chars per second, supports up to 80 taps/sec)
-    var body = '';
-    for (var i = 0; i < 10; i++) {
-      body += toHex2(norm[i]);
-    }
-    var payload = s + '-' + body;
-    return 'T10-' + payload + '-' + checksum2(payload);
-  }
-
-  function decodeChallengeCode(input) {
-    if (typeof input !== 'string') {
-      return { ok: false, reason: '请输入有效的挑战码' };
-    }
-    var upper = input.toUpperCase();
-    // Support both v2 (20-char hex) and v1 (10-char base36)
-    var match = upper.match(/T10-(\d{1,3})-([0-9A-F]{20}|[0-9A-Z]{10})-([0-9A-Z]{2})/);
-    if (!match) {
-      return { ok: false, reason: '未识别到挑战码（请直接粘贴整段含 T10-... 的文本）' };
-    }
-    var score = parseInt(match[1], 10);
-    var body = match[2];
-    var chk = match[3];
-    var payload = score + '-' + body;
-    if (checksum2(payload) !== chk) {
-      return { ok: false, reason: '挑战码校验失败，请确认复制完整' };
-    }
-    var splits = [];
-    var sum = 0;
-    if (body.length === 20) {
-      for (var i = 0; i < 10; i++) {
-        var val = parseInt(body.slice(i * 2, i * 2 + 2), 16);
-        if (isNaN(val) || val < 0 || val > MAX_SECOND_TAPS) {
-          return { ok: false, reason: '挑战码分段数据异常' };
+    if (diff === 'gambler') {
+      if (ratio < 0.58) {
+        actions.push({ kind: 'perfect', gain: BOMB_PK_CONFIG.chargePerfectGain, delayMs: 780 });
+        if (ratio < 0.35) {
+          actions.push({ kind: 'perfect', gain: BOMB_PK_CONFIG.chargePerfectGain, delayMs: 780 });
+        } else {
+          actions.push({ kind: 'tap', gain: 1, delayMs: 350 });
         }
-        splits.push(val);
-        sum += val;
+      } else if (ratio < 0.88) {
+        actions.push({ kind: 'good', gain: BOMB_PK_CONFIG.chargeGoodGain, delayMs: 720 });
+      } else {
+        actions.push({ kind: 'tap', gain: 1, delayMs: 420 });
+        actions.push({ kind: 'tap', gain: 1, delayMs: 420 });
       }
+      return actions;
+    }
+
+    // balanced
+    if (ratio < 0.42) {
+      actions.push({ kind: 'perfect', gain: BOMB_PK_CONFIG.chargePerfectGain, delayMs: 760 });
+      actions.push({ kind: 'tap', gain: 1, delayMs: 320 });
+    } else if (ratio < 0.75) {
+      actions.push({ kind: 'tap', gain: 1, delayMs: 340 });
+      actions.push({ kind: 'tap', gain: 1, delayMs: 340 });
+      actions.push({ kind: 'tap', gain: 1, delayMs: 340 });
     } else {
-      for (var j = 0; j < 10; j++) {
-        var val1 = parseInt(body.charAt(j), 36);
-        if (isNaN(val1) || val1 < 0 || val1 > MAX_SECOND_TAPS) {
-          return { ok: false, reason: '挑战码分段数据异常' };
-        }
-        splits.push(val1);
-        sum += val1;
-      }
+      actions.push({ kind: 'tap', gain: 1, delayMs: 420 });
     }
-    if (sum !== score || score < 1 || score > MAX_VALID_TAPS) {
-      return { ok: false, reason: '挑战码成绩不合法' };
-    }
-    return {
-      ok: true,
-      score: score,
-      burst: score >= BALLOON_BURST_TAPS,
-      splits: splits,
-      rawCode: match[0],
-      tier: getTier(score)
-    };
+    return actions;
   }
 
-  function getShadowProgress(splits, elapsedMs) {
-    var norm = Array.isArray(splits) && splits.length === 10 ? splits : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    var ms = clamp(Number(elapsedMs) || 0, 0, DURATION_MS);
-    var secFloat = ms / 1000;
-    var fullSec = Math.floor(secFloat);
-    var frac = secFloat - fullSec;
-    var total = 0;
-    for (var i = 0; i < fullSec && i < 10; i++) {
-      total += norm[i];
+  // 生成离线端（小红书）每日确定性社区气球初始种子
+  function createDailyBalloonSeed(dateKey) {
+    var key = dateKey || getShanghaiDateKey();
+    var h = hashString('daily-balloon-' + key);
+    var span = DAILY_BALLOON_CONFIG.maxLimit - DAILY_BALLOON_CONFIG.minLimit + 1;
+    var secretLimit = DAILY_BALLOON_CONFIG.minLimit + (h % span);
+    // 让刚进页面时气球已经处于紧张有趣的 62%~76% 区间
+    var initialPumps = Math.round(secretLimit * (0.64 + ((h >>> 8) % 12) / 100));
+    var seedNames = ['摸鱼小陈', '早八咖啡因', '手抖星人', '大胆阿哲', '气球观察员', '路过按两下'];
+    var recentPumps = [];
+    for (var i = 0; i < 4; i++) {
+      var nm = seedNames[(h + i) % seedNames.length];
+      var cnt = 1 + ((h + i * 3) % 5);
+      recentPumps.push({
+        nickname: nm,
+        avatar: ['🦊', '🐱', '🐶', '🐼', '🐰', '🐻'][(h + i) % 6],
+        count: cnt,
+        safe: true,
+        text: i === 0 ? '已经好鼓了，我只敢点 ' + cnt + ' 下赶紧溜！' : ('冒险打了 ' + cnt + ' 下安全撤退'),
+        createdAt: Date.now() - (i + 1) * 180000
+      });
     }
-    if (fullSec < 10) {
-      total += Math.floor(norm[fullSec] * frac);
-    }
-    return total;
+    return {
+      dateKey: key,
+      balloonNo: 100 + (h % 899),
+      secretLimit: secretLimit,
+      pressure: initialPumps,
+      participants: 16 + (h % 28),
+      exploded: false,
+      culprit: null,
+      laughs: 0,
+      laughedBy: [],
+      recentPumps: recentPumps,
+      roasts: []
+    };
   }
 
   function sanitizeNickname(name) {
     var raw = typeof name === 'string' ? name.replace(/[\r\n\t<>]/g, '').trim() : '';
-    if (!raw) return '无名打气手';
+    if (!raw) return '打气侠';
     if (raw.length > 12) raw = raw.slice(0, 12);
     return raw;
   }
@@ -328,19 +619,18 @@
     return false;
   }
 
-  function sanitizePostText(text, auditSafeMode) {
+  function sanitizePostText(text, auditSafeMode, allowedList) {
+    var list = Array.isArray(allowedList) && allowedList.length ? allowedList : PRESET_SLOGANS;
     var raw = typeof text === 'string' ? text.replace(/[\r\n\t<>]/g, ' ').trim() : '';
     if (auditSafeMode) {
-      for (var i = 0; i < PRESET_SLOGANS.length; i++) {
-        if (raw === PRESET_SLOGANS[i]) return raw;
+      for (var i = 0; i < list.length; i++) {
+        if (raw === list[i]) return raw;
       }
-      return PRESET_SLOGANS[0];
+      return list[0];
     }
-    if (!raw) return PRESET_SLOGANS[0];
+    if (!raw) return list[0];
     if (raw.length > 60) raw = raw.slice(0, 60);
-    if (containsBlockedTerm(raw)) {
-      return '';
-    }
+    if (containsBlockedTerm(raw)) return '';
     return raw;
   }
 
@@ -364,190 +654,182 @@
     ctx.closePath();
   }
 
-  function drawPosterBalloon(ctx, cx, cy, balloon) {
-    if (balloon.burst) {
-      // Popped burst shockwave & shards
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255, 46, 77, 0.25)';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 86, 0, Math.PI * 2);
-      ctx.stroke();
-
-      var shardColors = ['#FF2E4D', '#F59E0B', '#7C3AED', '#FF6B85', '#141518'];
-      for (var i = 0; i < 12; i++) {
-        var angle = (Math.PI * 2 * i) / 12;
-        var r1 = 56;
-        var r2 = 96 + (i % 2) * 18;
-        ctx.strokeStyle = shardColors[i % shardColors.length];
-        ctx.lineWidth = 8;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1);
-        ctx.lineTo(cx + Math.cos(angle) * r2, cy + Math.sin(angle) * r2);
-        ctx.stroke();
-      }
-      ctx.fillStyle = '#FF2E4D';
-      ctx.font = '800 44px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('BOOM!', cx, cy);
-      ctx.restore();
-      return;
-    }
-
-    var rx = 46 + balloon.progress * 44;
-    var ry = rx * 1.14;
-    ctx.save();
-    var grad = ctx.createRadialGradient(cx - rx * 0.28, cy - ry * 0.3, rx * 0.12, cx, cy, ry * 1.1);
-    grad.addColorStop(0, balloon.colorStart);
-    grad.addColorStop(1, balloon.colorEnd);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Gloss highlight
-    ctx.fillStyle = 'rgba(255,255,255,0.34)';
-    ctx.beginPath();
-    ctx.ellipse(cx - rx * 0.32, cy - ry * 0.32, rx * 0.18, ry * 0.28, -0.4, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Balloon knot
-    ctx.fillStyle = balloon.colorEnd;
-    ctx.beginPath();
-    ctx.moveTo(cx - 10, cy + ry - 2);
-    ctx.lineTo(cx + 10, cy + ry - 2);
-    ctx.lineTo(cx, cy + ry + 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
+  // 海报渲染：支持「极速爆破战绩海报」与「🤡 今日炸球背锅侠」海报（画风 A 暖白微立体）
   function renderPoster(ctx, width, height, info) {
     var w = width || 750;
     var h = height || 1000;
-    var score = Math.max(0, Math.floor(Number(info && info.score) || 0));
-    var analysis = analyzeRun(score, info && info.splits);
-    var tier = analysis.tier;
-    var balloon = analysis.balloon;
-    var nickname = sanitizeNickname(info && info.nickname);
-    var slogan = (info && info.slogan) || (balloon.burst ? PRESET_SLOGANS[2] : PRESET_SLOGANS[0]);
-    var code = (info && info.challengeCode) || encodeChallengeCode(Math.max(1, score), analysis.splits);
-    var pkSummary = info && info.pkSummary ? String(info.pkSummary) : '';
-    var footerLabel = (info && info.footerLabel) || '10秒打气球 · 够 300 下就爆掉';
+    var data = info || {};
+    var isShame = data.mode === 'shame';
+    var nickname = sanitizeNickname(data.nickname);
+    var footerLabel = data.footerLabel || '气球爆爆 · 单拇指蓄力打气球';
 
-    ctx.fillStyle = '#F7F7F5';
+    // 暖白微立体背景
+    var bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+    bgGrad.addColorStop(0, '#FAF8F4');
+    bgGrad.addColorStop(1, '#ECEFF6');
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Card
-    drawRoundedRect(ctx, 44, 46, w - 88, h - 92, 36);
+    // 浮动白卡片
+    drawRoundedRect(ctx, 48, 56, w - 96, h - 112, 40);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(20, 21, 24, 0.08)';
+    ctx.strokeStyle = 'rgba(30, 34, 43, 0.06)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Top badge
-    drawRoundedRect(ctx, 84, 88, 250, 46, 23);
-    ctx.fillStyle = '#141518';
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '600 23px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    if (isShame) {
+      // 🤡 社区每日炸球背锅王海报
+      ctx.fillStyle = '#FEF3C7';
+      drawRoundedRect(ctx, w / 2 - 170, 118, 340, 56, 28);
+      ctx.fill();
+      ctx.fillStyle = '#B45309';
+      ctx.font = '700 28px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🤡 今日炸球背锅王', w / 2, 146);
+
+      // 彩带放射线
+      var cx = w / 2;
+      var cy = 330;
+      var rayColors = ['#F5B742', '#FF5E5B', '#FDE68A', '#60A5FA'];
+      for (var r = 0; r < 12; r++) {
+        var ang = (Math.PI * 2 * r) / 12;
+        ctx.strokeStyle = rayColors[r % rayColors.length];
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * 112, cy + Math.sin(ang) * 112);
+        ctx.lineTo(cx + Math.cos(ang) * 158, cy + Math.sin(ang) * 158);
+        ctx.stroke();
+      }
+
+      // 头像圆
+      ctx.fillStyle = '#FFF5F3';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 92, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#F5B742';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+
+      ctx.fillStyle = '#1E222B';
+      ctx.font = '700 76px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(data.avatar || '🤡', cx, cy + 6);
+
+      ctx.fillStyle = '#1E222B';
+      ctx.font = '800 54px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(nickname, cx, 492);
+
+      ctx.fillStyle = '#6B7280';
+      ctx.font = '500 30px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('“' + (data.excuse || SHAME_EXCUSES[0]) + '”', cx, 558);
+
+      drawRoundedRect(ctx, 118, 624, w - 236, 92, 28);
+      ctx.fillStyle = '#FF5E5B';
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 32px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('😂 已被全服嘲笑 ' + (Number(data.laughs) || 1) + ' 次', cx, 670);
+
+      ctx.fillStyle = '#8A8F9B';
+      ctx.font = '500 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('第 ' + (Number(data.fatalPressure) || 300) + ' 下亲手把今日全服气球打爆', cx, 772);
+
+      ctx.fillStyle = '#9CA3AF';
+      ctx.font = '500 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(footerLabel, cx, h - 104);
+      return;
+    }
+
+    // 单人极速爆破海报
+    var burst = Boolean(data.burst);
+    var burstMs = Number(data.burstMs) || DURATION_MS;
+    var pressure = Math.max(0, Math.floor(Number(data.pressure !== undefined ? data.pressure : data.score) || 0));
+    var rankScore = toRankScore(burst, burstMs, pressure);
+    var tier = getTier(rankScore);
+    var skin = getSkinById(data.skinId);
+
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('10秒打气球 · 300爆破', 84 + 125, 88 + 24);
 
-    ctx.fillStyle = '#64748B';
-    ctx.font = '500 25px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText(nickname, w - 84, 112);
+    // 顶部徽章
+    drawRoundedRect(ctx, w / 2 - 140, 108, 280, 48, 24);
+    ctx.fillStyle = '#F3F0EA';
+    ctx.fill();
+    ctx.fillStyle = '#6B7280';
+    ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(nickname + ' · ' + skin.name, w / 2, 132);
 
-    // Visual balloon graphic
-    drawPosterBalloon(ctx, w / 2, 246, balloon);
+    // 中心气球 / 爆破
+    var bcx = w / 2;
+    var bcy = 316;
+    ctx.strokeStyle = 'rgba(245, 183, 66, 0.45)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(bcx, bcy, 128, 0, Math.PI * 2);
+    ctx.stroke();
 
-    // Tier pill
-    drawRoundedRect(ctx, w / 2 - 125, 366, 250, 48, 24);
+    if (burst) {
+      for (var s = 0; s < 12; s++) {
+        var a = (Math.PI * 2 * s) / 12;
+        ctx.strokeStyle = skin.shards[s % skin.shards.length];
+        ctx.lineWidth = 9;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bcx + Math.cos(a) * 68, bcy + Math.sin(a) * 68);
+        ctx.lineTo(bcx + Math.cos(a) * 116, bcy + Math.sin(a) * 116);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#FF5E5B';
+      ctx.font = '800 52px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('BOOM!', bcx, bcy);
+    } else {
+      var grad = ctx.createRadialGradient(bcx - 28, bcy - 34, 14, bcx, bcy, 105);
+      grad.addColorStop(0, skin.colorStart);
+      grad.addColorStop(1, skin.colorEnd);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(bcx, bcy, 76, 88, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.beginPath();
+      ctx.ellipse(bcx - 26, bcy - 28, 16, 26, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 段位胶囊
+    drawRoundedRect(ctx, w / 2 - 135, 476, 270, 50, 25);
     ctx.fillStyle = tier.bg;
     ctx.fill();
     ctx.fillStyle = tier.color;
     ctx.font = '700 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(tier.grade + ' · ' + tier.title, w / 2, 391);
+    ctx.fillText(tier.grade + ' · ' + tier.title, w / 2, 501);
 
-    // Giant score
-    ctx.fillStyle = '#141518';
-    ctx.font = '800 132px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(String(score) + ' / 300', w / 2, 488);
+    // 主成绩
+    ctx.fillStyle = '#1E222B';
+    ctx.font = '800 116px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(burst ? formatSeconds(burstMs) : (pressure + ' / 300'), w / 2, 608);
 
-    var subLine = balloon.burst
-      ? ('💥 10 秒内成功打爆气球！均速 ' + analysis.cps + ' 下/秒')
-      : ('气球膨胀至 ' + balloon.pct + '% · 距打爆还差 ' + balloon.remaining + ' 下');
-    ctx.fillStyle = balloon.burst ? '#FF2E4D' : '#64748B';
+    // 副标题
+    ctx.fillStyle = burst ? '#FF5E5B' : '#6B7280';
     ctx.font = '600 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.fillText(subLine, w / 2, 560);
+    ctx.fillText(
+      burst
+        ? ('⚡ 极速打爆 300 气球 · 最高 ' + (Number(data.maxCombo) || 0) + ' 连 PERFECT')
+        : ('10 秒计时结束 · 距离打爆还差 ' + Math.max(0, BALLOON_BURST_TAPS - pressure) + ' 气'),
+      w / 2,
+      694
+    );
 
-    if (pkSummary) {
-      drawRoundedRect(ctx, 96, 586, w - 192, 48, 16);
-      ctx.fillStyle = '#FFF0F3';
-      ctx.fill();
-      ctx.fillStyle = '#FF2E4D';
-      ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      ctx.fillText(pkSummary, w / 2, 611);
-    }
+    // 底部宣言
+    ctx.fillStyle = '#4B5563';
+    ctx.font = '500 25px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('“' + (data.slogan || PRESET_SLOGANS[0]) + '”', w / 2, 782);
 
-    // 10s rhythm bars
-    var chartTop = pkSummary ? 656 : 614;
-    var chartLeft = 96;
-    var chartW = w - 192;
-    var chartH = 112;
-    drawRoundedRect(ctx, chartLeft - 14, chartTop - 12, chartW + 28, chartH + 46, 18);
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fill();
-
-    var maxSplit = Math.max(analysis.peakCps, 10);
-    var gap = 14;
-    var barW = (chartW - gap * 9) / 10;
-    for (var i = 0; i < 10; i++) {
-      var val = analysis.splits[i];
-      var barH = Math.max(8, Math.round((val / maxSplit) * (chartH - 24)));
-      var bx = chartLeft + i * (barW + gap);
-      var by = chartTop + chartH - barH;
-      drawRoundedRect(ctx, bx, by, barW, barH, 7);
-      ctx.fillStyle = val === analysis.peakCps && val > 0 ? '#FF2E4D' : '#141518';
-      ctx.fill();
-      ctx.fillStyle = '#64748B';
-      ctx.font = '600 18px -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(String(val), bx + barW / 2, by - 12);
-      ctx.fillText((i + 1) + 's', bx + barW / 2, chartTop + chartH + 18);
-    }
-
-    // Quote
-    ctx.fillStyle = '#141518';
-    ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('“' + slogan + '”', w / 2, h - 208);
-
-    // Challenge code
-    var boxY = h - 172;
-    drawRoundedRect(ctx, 84, boxY, w - 168, 72, 18);
-    ctx.fillStyle = '#141518';
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.68)';
-    ctx.font = '500 19px -apple-system, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('复制挑战码 · 迎战TA的打气节奏', 108, boxY + 23);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 21px monospace';
-    ctx.fillText(code, 108, boxY + 50);
-
-    // Footer
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = '500 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(footerLabel, w / 2, h - 72);
+    ctx.fillStyle = '#9CA3AF';
+    ctx.font = '500 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText(footerLabel, w / 2, h - 104);
   }
 
   var api = {
@@ -556,17 +838,35 @@
     MAX_VALID_TAPS: MAX_VALID_TAPS,
     MAX_SECOND_TAPS: MAX_SECOND_TAPS,
     MIN_TAP_INTERVAL_MS: MIN_TAP_INTERVAL_MS,
+    MIN_VALID_BURST_MS: MIN_VALID_BURST_MS,
+    CHARGE_CONFIG: CHARGE_CONFIG,
+    BOMB_PK_CONFIG: BOMB_PK_CONFIG,
+    DAILY_BALLOON_CONFIG: DAILY_BALLOON_CONFIG,
     PRESET_SLOGANS: PRESET_SLOGANS,
+    SHAME_EXCUSES: SHAME_EXCUSES,
+    ROAST_REACTIONS: ROAST_REACTIONS,
+    BALLOON_SKINS: BALLOON_SKINS,
     RANKS: RANKS,
-    SHADOW_PRESETS: SHADOW_PRESETS,
-    getBalloonMetrics: getBalloonMetrics,
+    AI_PROFILES: AI_PROFILES,
+    clamp: clamp,
+    hashString: hashString,
+    getShanghaiDateKey: getShanghaiDateKey,
+    getMsUntilNextShanghaiMidnight: getMsUntilNextShanghaiMidnight,
+    formatCountdownHms: formatCountdownHms,
+    formatSeconds: formatSeconds,
+    toRankScore: toRankScore,
+    parseRankScore: parseRankScore,
     getTier: getTier,
-    normalizeSplits: normalizeSplits,
+    getSkinById: getSkinById,
+    getUnlockedSkinIds: getUnlockedSkinIds,
+    evaluateChargeRelease: evaluateChargeRelease,
+    getChargeVisualState: getChargeVisualState,
+    getBalloonMetrics: getBalloonMetrics,
+    getHiddenBalloonVisual: getHiddenBalloonVisual,
+    validateSpeedRun: validateSpeedRun,
     validateRun: validateRun,
-    analyzeRun: analyzeRun,
-    encodeChallengeCode: encodeChallengeCode,
-    decodeChallengeCode: decodeChallengeCode,
-    getShadowProgress: getShadowProgress,
+    planAiBombTurn: planAiBombTurn,
+    createDailyBalloonSeed: createDailyBalloonSeed,
     sanitizeNickname: sanitizeNickname,
     sanitizePostText: sanitizePostText,
     containsBlockedTerm: containsBlockedTerm,

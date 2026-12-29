@@ -74,6 +74,7 @@ function createAppServer(options = {}) {
       return sendJson(res, 200, {
         ok: true,
         service: 'tap10-challenge',
+        version: '3.0.0',
         onlineCount: pkManager.getOnlineCount(),
         uptimeSec: Math.floor(process.uptime())
       });
@@ -92,12 +93,12 @@ function createAppServer(options = {}) {
         ok: true,
         onlineCount: pkManager.getOnlineCount(),
         leaderboard: store.getLeaderboard({ period, userId, limit: 50 }),
-        posts: store.listPosts({ userId, limit: 30 }).list
+        dailyBalloon: store.getDailyBalloon({ userId })
       });
     }
 
     if (pathname === '/api/leaderboard' && req.method === 'GET') {
-      const period = parsed.searchParams.get('period') || 'all';
+      const period = parsed.searchParams.get('period') || 'day';
       const userId = parsed.searchParams.get('userId') || '';
       const limit = Number(parsed.searchParams.get('limit') || 50);
       return sendJson(res, 200, Object.assign({
@@ -116,61 +117,64 @@ function createAppServer(options = {}) {
       }
     }
 
-    if (pathname === '/api/posts' && req.method === 'GET') {
+    if (pathname === '/api/daily' && req.method === 'GET') {
       const userId = parsed.searchParams.get('userId') || '';
-      const limit = Number(parsed.searchParams.get('limit') || 30);
-      return sendJson(res, 200, Object.assign({ ok: true }, store.listPosts({ userId, limit })));
+      return sendJson(res, 200, {
+        ok: true,
+        onlineCount: pkManager.getOnlineCount(),
+        daily: store.getDailyBalloon({ userId })
+      });
     }
 
-    if (pathname === '/api/posts' && req.method === 'POST') {
+    if (pathname === '/api/daily/pump' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const result = store.createPost(body);
+        const result = store.pumpDailyBalloon(body);
         return sendJson(res, result.ok ? 200 : 400, result);
       } catch (err) {
         return sendJson(res, 400, { ok: false, error: err.message });
       }
     }
 
-    const likeMatch = pathname.match(/^\/api\/posts\/([^/]+)\/like$/);
-    if (likeMatch && req.method === 'POST') {
+    if (pathname === '/api/daily/laugh' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const result = store.toggleLike({ postId: likeMatch[1], userId: body.userId });
-        return sendJson(res, result.ok ? 200 : 404, result);
-      } catch (err) {
-        return sendJson(res, 400, { ok: false, error: err.message });
-      }
-    }
-
-    if (pathname === '/api/challenges' && req.method === 'POST') {
-      try {
-        const body = await readJsonBody(req);
-        const result = store.createChallenge(body);
+        const result = store.laughDailyCulprit(body);
         return sendJson(res, result.ok ? 200 : 400, result);
       } catch (err) {
         return sendJson(res, 400, { ok: false, error: err.message });
       }
     }
 
-    const challengeAttemptMatch = pathname.match(/^\/api\/challenges\/([^/]+)\/attempt$/);
-    if (challengeAttemptMatch && req.method === 'POST') {
+    if (pathname === '/api/daily/excuse' && req.method === 'POST') {
       try {
         const body = await readJsonBody(req);
-        const result = store.recordChallengeAttempt(challengeAttemptMatch[1], body);
-        return sendJson(res, result.ok ? 200 : 404, result);
+        const result = store.updateCulpritExcuse(body);
+        return sendJson(res, result.ok ? 200 : 400, result);
       } catch (err) {
         return sendJson(res, 400, { ok: false, error: err.message });
       }
     }
 
-    const challengeGetMatch = pathname.match(/^\/api\/challenges\/([^/]+)$/);
-    if (challengeGetMatch && req.method === 'GET') {
-      const challenge = store.getChallenge(challengeGetMatch[1]);
-      if (!challenge) {
-        return sendJson(res, 404, { ok: false, error: '约战链接不存在或已过期' });
+    if (pathname === '/api/daily/roast' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const result = store.postDailyRoast(body);
+        return sendJson(res, result.ok ? 200 : 400, result);
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
       }
-      return sendJson(res, 200, { ok: true, challenge });
+    }
+
+    const roastLikeMatch = pathname.match(/^\/api\/daily\/roast\/([^/]+)\/like$/);
+    if (roastLikeMatch && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        const result = store.likeDailyRoast({ roastId: roastLikeMatch[1], userId: body.userId });
+        return sendJson(res, result.ok ? 200 : 404, result);
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: err.message });
+      }
     }
 
     // Serve static files from web/

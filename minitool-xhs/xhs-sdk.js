@@ -214,7 +214,7 @@
       var api = await getMiniToolFor(9510, ['submitScore', 'getRankList', 'getMyRank']);
       if (!api) return { ok: false, reason: 'unavailable' };
       var s = Math.floor(Number(score) || 0);
-      if (s < 1 || s > 600) return { ok: false, reason: 'invalid' };
+      if (s < 1 || s > 10000) return { ok: false, reason: 'invalid' };
       try {
         var res = await callRankApi(api, 'submitScore', { board: 1, score: s });
         rankCache = {};

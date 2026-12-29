@@ -4,75 +4,80 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const core = require('../shared/game-core');
 
-test('tiers map balloon pump scores to expected ranks', () => {
-  assert.equal(core.getTier(40).grade, 'C');
-  assert.equal(core.getTier(80).grade, 'B');
-  assert.equal(core.getTier(120).grade, 'A');
-  assert.equal(core.getTier(170).grade, 'S');
-  assert.equal(core.getTier(260).grade, 'SS');
-  assert.equal(core.getTier(300).grade, 'SSS');
-  assert.equal(core.getTier(350).grade, 'SSS');
+test('Jump-Jump one-button dual play evaluates tap, perfect combo, good, and overheat accurately', () => {
+  const tap = core.evaluateChargeRelease(60, 2, 'solo');
+  assert.equal(tap.kind, 'tap');
+  assert.equal(tap.gain, 1);
+  assert.equal(tap.nextCombo, 2);
+
+  const p1 = core.evaluateChargeRelease(520, 0, 'solo');
+  assert.equal(p1.kind, 'perfect');
+  assert.equal(p1.isPerfect, true);
+  assert.equal(p1.gain, 28);
+  assert.equal(p1.nextCombo, 1);
+
+  const p2 = core.evaluateChargeRelease(560, p1.nextCombo, 'solo');
+  assert.equal(p2.isPerfect, true);
+  assert.ok(p2.gain > p1.gain);
+  assert.equal(p2.nextCombo, 2);
+
+  const over = core.evaluateChargeRelease(1060, 3, 'solo');
+  assert.equal(over.kind, 'overheat');
+  assert.equal(over.isOverheat, true);
+  assert.ok(over.gain < 0);
+  assert.equal(over.nextCombo, 0);
+
+  const bombPerfect = core.evaluateChargeRelease(550, 0, 'bomb');
+  assert.equal(bombPerfect.kind, 'perfect');
+  assert.equal(bombPerfect.gain, core.BOMB_PK_CONFIG.chargePerfectGain);
 });
 
-test('getBalloonMetrics grows monotonically with every tap and bursts at 300', () => {
-  const m0 = core.getBalloonMetrics(0);
-  const m1 = core.getBalloonMetrics(1);
-  const m150 = core.getBalloonMetrics(150);
-  const m299 = core.getBalloonMetrics(299);
-  const m300 = core.getBalloonMetrics(300);
+test('lossless speedrun rankScore always ranks faster bursts higher and above unburst runs', () => {
+  const fast = core.toRankScore(true, 4480, 305);
+  const medium = core.toRankScore(true, 6820, 300);
+  const unburst = core.toRankScore(false, null, 295);
 
-  assert.equal(m0.burst, false);
-  assert.equal(m0.pct, 0);
-  assert.ok(m1.scale > m0.scale, 'balloon grows on very first tap');
-  assert.ok(m150.scale > m1.scale, 'balloon grows continuously');
-  assert.equal(m150.dangerLevel, 1);
-  assert.ok(m299.scale > m150.scale);
-  assert.equal(m299.burst, false);
-  assert.equal(m299.dangerLevel, 2);
-  assert.equal(m299.remaining, 1);
+  assert.ok(fast > medium);
+  assert.ok(medium > unburst);
 
-  assert.equal(m300.burst, true);
-  assert.equal(m300.pct, 100);
-  assert.equal(m300.remaining, 0);
-  assert.equal(m300.dangerLevel, 3);
+  const decodedFast = core.parseRankScore(fast);
+  assert.equal(decodedFast.burst, true);
+  assert.equal(decodedFast.burstMs, 4480);
+  assert.equal(decodedFast.label, '4.48s');
+
+  const decodedUnburst = core.parseRankScore(unburst);
+  assert.equal(decodedUnburst.burst, false);
+  assert.equal(decodedUnburst.pressure, 295);
+
+  assert.equal(core.getTier(fast).grade, 'SSS');
+  assert.equal(core.getTier(unburst).grade, 'B');
 });
 
-test('validateRun enforces 300+ balloon burst scores and rejects unrealistic spikes', () => {
-  assert.equal(core.validateRun(305, [30, 31, 30, 31, 30, 31, 30, 31, 30, 31], 10000).ok, true);
-  assert.equal(core.validateRun(0, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 10000).ok, false);
-  assert.equal(core.validateRun(650, null, 10000).ok, false);
-  assert.equal(core.validateRun(100, [85, 5, 5, 5, 0, 0, 0, 0, 0, 0], 10000).ok, false);
-  assert.equal(core.validateRun(50, [4, 4, 4, 4, 4, 4, 4, 4, 4, 4], 10000).ok, false);
-  assert.equal(core.validateRun(50, [5, 5, 5, 5, 5, 5, 5, 5, 5, 5], 5000).ok, false);
+test('balloon skins unlock progressively by milestones without any coin shop', () => {
+  assert.deepEqual(core.getUnlockedSkinIds({}), ['classic']);
+  const ids = core.getUnlockedSkinIds({
+    burstCount: 2,
+    maxCombo: 4,
+    bestBurstMs: 5200,
+    pkWins: 1
+  });
+  assert.equal(ids.length, core.BALLOON_SKINS.length);
 });
 
-test('challenge code encodes/decodes 300+ scores and stays backward compatible with v1 codes', () => {
-  const splits = [30, 31, 32, 30, 29, 31, 30, 31, 30, 36];
-  const score = splits.reduce((a, b) => a + b, 0);
-  const code = core.encodeChallengeCode(score, splits);
-  assert.match(code, /^T10-310-[0-9A-F]{20}-[0-9A-Z]{2}$/);
+test('daily balloon seed is deterministic per Shanghai date and never leaks threshold in hidden visuals', () => {
+  const s1 = core.createDailyBalloonSeed('2026-12-29');
+  const s2 = core.createDailyBalloonSeed('2026-12-29');
+  assert.equal(s1.secretLimit, s2.secretLimit);
+  assert.ok(s1.pressure < s1.secretLimit);
 
-  const comment = '💥 我10秒打爆了300下气球（共310下）！来挑战：' + code + ' #10秒打气球';
-  const decoded = core.decodeChallengeCode(comment);
-  assert.equal(decoded.ok, true);
-  assert.equal(decoded.score, 310);
-  assert.equal(decoded.burst, true);
-  assert.deepEqual(decoded.splits, splits);
-
-  const tampered = code.slice(0, -1) + (code.endsWith('A') ? 'B' : 'A');
-  assert.equal(core.decodeChallengeCode(tampered).ok, false);
-});
-
-test('shadow progress interpolates monotonically across 10 seconds', () => {
-  const splits = [30, 30, 30, 30, 30, 30, 30, 30, 30, 30];
-  assert.equal(core.getShadowProgress(splits, 0), 0);
-  assert.equal(core.getShadowProgress(splits, 5000), 150);
-  assert.equal(core.getShadowProgress(splits, 10000), 300);
+  const vis = core.getHiddenBalloonVisual(s1.pressure, s1.secretLimit);
+  assert.equal(vis.burst, false);
+  assert.equal(vis.secretLimit, undefined);
+  assert.ok(vis.scale > 0.54 && vis.scale < 1.3);
 });
 
 test('auditSafeMode restricts post text to preset slogans and blocks spam terms', () => {
-  const safe = core.sanitizePostText('任意输入', true);
-  assert.ok(core.PRESET_SLOGANS.includes(safe));
-  assert.equal(core.sanitizePostText('加微信代刷手速', false), '');
-  assert.equal(core.sanitizePostText('今天把气球打爆了！', false), '今天把气球打爆了！');
+  const safe = core.sanitizePostText('随意输入一段文本', true, core.ROAST_REACTIONS);
+  assert.equal(safe, core.ROAST_REACTIONS[0]);
+  assert.equal(core.sanitizePostText('加微信免费领皮肤', false), '');
 });

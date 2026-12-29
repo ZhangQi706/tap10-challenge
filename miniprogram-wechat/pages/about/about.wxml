@@ -1,19 +1,9 @@
 <view class="about-page">
-  <view class="card">
-    <view class="title">10秒打气球 · 300下打爆挑战</view>
-    <view class="desc">专为单手竖屏握持设计的极简打气挑战小工具。轻触大拇指热区打气圆圈，每按一下气球变大一点，10 秒内打满 300 下气球即刻爆裂！</view>
-  </view>
-
-  <view class="card">
-    <view class="sec-title">玩法与竞赛规则</view>
-    <view class="item">1. 单局精确计时 10.00 秒，支持左手 / 居中 / 右手大拇指位自由切换。</view>
-    <view class="item">2. 10 秒内累计打气达到 300 下即刻触发气球爆破，剩余时间仍可继续冲榜刷新最高纪录。</view>
-    <view class="item">3. 服务端内置频率防作弊校验，支持向排行榜/社区任意玩家发起影子比拼，或创建 4 位房号与好友 1v1 实时对决。</view>
-  </view>
-
-  <view class="card">
-    <view class="sec-title">隐私与数据说明</view>
-    <view class="item">· 本小程序仅存储你自定义的昵称、历史最佳成绩与公开榜单成绩，不收集手机号、位置或通讯录等敏感个人信息。</view>
-    <view class="item">· 个人主体版本社区采用预设正能量快捷宣言，保障绿色健康交流环境。</view>
+  <view class="about-card">
+    <view class="about-title">气球爆爆 · 玩法与隐私说明</view>
+    <view class="about-p">1. 单人极速打气：单大拇指短按快速打气，或长按至金色蓄力环亮起松手触发高压暴冲，10 秒内最快打爆 300 气球即可冲刺全服极速榜并解锁趣味皮肤。</view>
+    <view class="about-p">2. 拆弹 PK：双方轮流给同一颗隐藏爆破点的气球打气（每回合 1~10 下后交棒），把气球打爆者直接出局。</view>
+    <view class="about-p">3. 每日社区大气球：全服每天共享 1 颗隐藏爆点大气球，每人每轮限打 10 下，谁打出最后一击弄爆气球，头像将在今日背锅王座置顶供大家欢乐围观。</view>
+    <view class="about-p">4. 隐私与合规：本小程序不收集手机号、定位等敏感个人信息，仅保存你主动设置的昵称、头像表情与游戏成绩用于榜单展示。</view>
   </view>
 </view>

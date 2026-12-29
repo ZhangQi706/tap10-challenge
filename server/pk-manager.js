@@ -10,6 +10,12 @@ function genRoomCode(existing) {
   return String(Date.now()).slice(-4);
 }
 
+function randomSecretLimit() {
+  const min = core.BOMB_PK_CONFIG.minLimit;
+  const max = core.BOMB_PK_CONFIG.maxLimit;
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
 class PkManager {
   constructor(store) {
     this.store = store;
@@ -26,7 +32,8 @@ class PkManager {
     const meta = {
       ws,
       userId: 'ws_' + Math.random().toString(36).slice(2, 10),
-      nickname: '神秘选手',
+      nickname: '拆弹侠',
+      avatar: '🎈',
       roomCode: null
     };
     this.clientMeta.set(ws, meta);
@@ -57,6 +64,7 @@ class PkManager {
     const type = msg && msg.type;
     if (msg.userId) meta.userId = String(msg.userId).slice(0, 48);
     if (msg.nickname) meta.nickname = core.sanitizeNickname(msg.nickname);
+    if (msg.avatar) meta.avatar = String(msg.avatar).slice(0, 4);
 
     if (type === 'ping') {
       ws.send({ type: 'pong', onlineCount: this.getOnlineCount() });
@@ -101,7 +109,6 @@ class PkManager {
       this._leaveRoom(ws, meta);
       this._removeFromQueue(ws);
 
-      // Look for another waiting player
       while (this.matchQueue.length > 0) {
         const peerWs = this.matchQueue.shift();
         const peerMeta = this.clientMeta.get(peerWs);
@@ -125,7 +132,7 @@ class PkManager {
       ws.send({
         type: 'matching',
         onlineCount: this.getOnlineCount(),
-        message: '正在匹配在线对手…'
+        message: '正在匹配拆弹对手…'
       });
       return;
     }
@@ -145,16 +152,18 @@ class PkManager {
 
     const room = meta.roomCode ? this.rooms.get(meta.roomCode) : null;
     if (!room) return;
-    const player = room.players.find((p) => p.ws === ws);
-    if (!player) return;
+    const playerIdx = room.players.findIndex((p) => p.ws === ws);
+    if (playerIdx < 0) return;
+    const player = room.players[playerIdx];
 
     if (type === 'ready' || type === 'rematch') {
       if (room.status === 'finished') {
         room.status = 'waiting';
+        room.pressure = 0;
+        room.turnTaps = 0;
+        room.lastAction = null;
         room.players.forEach((p) => {
-          p.score = 0;
-          p.splits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-          p.lastTapAt = 0;
+          p.totalPumps = 0;
           p.ready = p.ws === ws;
         });
         this._broadcastRoom(room, 'room_update');
@@ -169,20 +178,66 @@ class PkManager {
       return;
     }
 
-    if (type === 'tap') {
+    if (type === 'bomb_pump') {
       if (room.status !== 'playing') return;
-      const now = Date.now();
-      const elapsed = now - room.startAt;
-      if (elapsed < 0 || elapsed > core.DURATION_MS + 150) return;
-      if (player.score >= core.MAX_VALID_TAPS) return;
-      const delta = Math.max(1, Math.min(5, Math.floor(Number(msg.delta) || 1)));
-      if (now - player.lastTapAt < core.MIN_TAP_INTERVAL_MS) return;
-      const secIdx = Math.min(9, Math.max(0, Math.floor(elapsed / 1000)));
-      if (player.splits[secIdx] + delta > core.MAX_SECOND_TAPS) return;
-      player.lastTapAt = now;
-      player.score = Math.min(core.MAX_VALID_TAPS, player.score + delta);
-      player.splits[secIdx] += delta;
+      if (room.turnIndex !== playerIdx) return;
+      if (room.turnTaps >= core.BOMB_PK_CONFIG.maxTurnTaps) return;
+
+      const holdMs = Math.max(0, Math.min(2000, Number(msg.holdMs) || 40));
+      const outcome = core.evaluateChargeRelease(holdMs, 0, 'bomb');
+      const gain = Math.max(1, outcome.gain);
+      this._applyBombPump(room, playerIdx, gain, outcome.kind, outcome.label);
+      return;
     }
+
+    if (type === 'bomb_pass') {
+      if (room.status !== 'playing') return;
+      if (room.turnIndex !== playerIdx) return;
+      if (room.turnTaps < core.BOMB_PK_CONFIG.minTurnTaps) {
+        ws.send({ type: 'error', message: '每回合至少要打 1 下才能交棒！' });
+        return;
+      }
+      this._passTurn(room, player.nickname + ' 惊险交棒！');
+    }
+  }
+
+  _applyBombPump(room, playerIdx, gain, kind, label) {
+    const player = room.players[playerIdx];
+    room.turnTaps += 1;
+    room.pressure += gain;
+    player.totalPumps += gain;
+    room.lastAction = {
+      userId: player.userId,
+      nickname: player.nickname,
+      kind,
+      gain,
+      label,
+      at: Date.now()
+    };
+
+    if (room.pressure >= room.secretLimit) {
+      this._finishBombMatch(room, playerIdx);
+      return;
+    }
+
+    if (room.turnTaps >= core.BOMB_PK_CONFIG.maxTurnTaps) {
+      this._passTurn(room, player.nickname + ' 打满 10 下自动交棒！');
+      return;
+    }
+
+    this._broadcastRoom(room, 'bomb_state');
+  }
+
+  _passTurn(room, note) {
+    room.turnIndex = 1 - room.turnIndex;
+    room.turnTaps = 0;
+    room.turnEndsAt = Date.now() + core.BOMB_PK_CONFIG.turnDurationMs;
+    room.lastAction = {
+      kind: 'pass',
+      label: note || '轮到对方打气！',
+      at: Date.now()
+    };
+    this._broadcastRoom(room, 'bomb_state');
   }
 
   _createRoomObject(code, hostMeta) {
@@ -190,10 +245,14 @@ class PkManager {
       code,
       status: 'waiting', // waiting | countdown | playing | finished
       players: [this._makePlayer(hostMeta, true)],
+      secretLimit: 80,
+      pressure: 0,
+      turnIndex: 0,
+      turnTaps: 0,
+      turnEndsAt: 0,
+      lastAction: null,
       countdownTimer: null,
-      tickTimer: null,
-      startAt: 0,
-      endAt: 0
+      tickTimer: null
     };
   }
 
@@ -202,11 +261,10 @@ class PkManager {
       ws: meta.ws,
       userId: meta.userId,
       nickname: meta.nickname,
+      avatar: meta.avatar || '🎈',
       isHost,
       ready: false,
-      score: 0,
-      splits: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-      lastTapAt: 0
+      totalPumps: 0
     };
   }
 
@@ -240,20 +298,22 @@ class PkManager {
     }
     this._clearTimers(room);
     room.status = 'waiting';
+    room.pressure = 0;
+    room.turnTaps = 0;
     room.players[0].isHost = true;
     room.players[0].ready = false;
-    room.players[0].score = 0;
-    room.players[0].splits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    room.players[0].totalPumps = 0;
     this._broadcastRoom(room, 'opponent_left');
   }
 
   _startCountdown(room) {
     this._clearTimers(room);
     room.status = 'countdown';
+    room.pressure = 0;
+    room.turnTaps = 0;
+    room.lastAction = null;
     room.players.forEach((p) => {
-      p.score = 0;
-      p.splits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-      p.lastTapAt = 0;
+      p.totalPumps = 0;
     });
     let left = 3;
     this._broadcastRoom(room, 'countdown', { count: left });
@@ -264,73 +324,77 @@ class PkManager {
       } else {
         clearInterval(room.countdownTimer);
         room.countdownTimer = null;
-        this._startMatch(room);
+        this._startBombMatch(room);
       }
-    }, 900);
+    }, 800);
   }
 
-  _startMatch(room) {
+  _startBombMatch(room) {
     room.status = 'playing';
-    room.startAt = Date.now();
-    room.endAt = room.startAt + core.DURATION_MS;
-    this._broadcastRoom(room, 'match_start', {
-      durationMs: core.DURATION_MS,
-      remainingMs: core.DURATION_MS
-    });
+    room.secretLimit = randomSecretLimit();
+    room.pressure = 0;
+    room.turnIndex = Math.random() < 0.5 ? 0 : 1;
+    room.turnTaps = 0;
+    room.turnEndsAt = Date.now() + core.BOMB_PK_CONFIG.turnDurationMs;
+    room.lastAction = {
+      kind: 'start',
+      label: room.players[room.turnIndex].nickname + ' 先手打气！',
+      at: Date.now()
+    };
+    this._broadcastRoom(room, 'match_start');
 
     room.tickTimer = setInterval(() => {
-      const remainingMs = Math.max(0, room.endAt - Date.now());
-      this._broadcastRoom(room, 'match_tick', { remainingMs });
-      if (remainingMs <= 0) {
-        this._finishMatch(room);
+      if (room.status !== 'playing') return;
+      const leftMs = Math.max(0, room.turnEndsAt - Date.now());
+      if (leftMs <= 0) {
+        if (room.turnTaps < core.BOMB_PK_CONFIG.minTurnTaps) {
+          this._applyBombPump(room, room.turnIndex, 1, 'tap', '超时自动 +1');
+          if (room.status === 'playing') {
+            this._passTurn(room, '回合超时自动交棒！');
+          }
+        } else {
+          this._passTurn(room, '回合超时自动交棒！');
+        }
+        return;
       }
-    }, 66);
+      this._broadcastRoom(room, 'bomb_tick');
+    }, 350);
   }
 
-  _finishMatch(room) {
+  _finishBombMatch(room, loserIdx) {
     this._clearTimers(room);
     room.status = 'finished';
-
-    // Persist valid scores to global leaderboard
     room.players.forEach((p) => {
       p.ready = false;
-      if (p.score > 0 && this.store) {
-        this.store.submitScore({
-          userId: p.userId,
-          nickname: p.nickname,
-          score: p.score,
-          splits: p.splits,
-          durationMs: core.DURATION_MS,
-          platform: 'pk'
-        });
-      }
     });
 
-    const p0 = room.players[0];
-    const p1 = room.players[1];
-    let winnerId = null;
-    if (p0 && p1) {
-      if (p0.score > p1.score) winnerId = p0.userId;
-      else if (p1.score > p0.score) winnerId = p1.userId;
-    }
-
+    const loser = room.players[loserIdx];
+    const winner = room.players[1 - loserIdx] || null;
     this._broadcastRoom(room, 'match_result', {
-      winnerId,
-      isDraw: Boolean(p0 && p1 && p0.score === p1.score),
-      remainingMs: 0
+      loserId: loser ? loser.userId : null,
+      loserName: loser ? loser.nickname : '',
+      winnerId: winner ? winner.userId : null,
+      winnerName: winner ? winner.nickname : '',
+      secretLimit: room.secretLimit
     });
   }
 
   _broadcastRoom(room, type, extra = {}) {
-    const publicPlayers = room.players.map((p) => ({
+    const visual = core.getHiddenBalloonVisual(room.pressure, room.secretLimit, 'bomb');
+    const activePlayer = room.players[room.turnIndex] || null;
+    const publicPlayers = room.players.map((p, idx) => ({
       userId: p.userId,
       nickname: p.nickname,
+      avatar: p.avatar,
       isHost: p.isHost,
       ready: p.ready,
-      score: p.score,
-      splits: p.splits,
-      tier: core.getTier(p.score)
+      totalPumps: p.totalPumps,
+      isActiveTurn: room.status === 'playing' && idx === room.turnIndex
     }));
+
+    const turnRemainingMs = room.status === 'playing'
+      ? Math.max(0, room.turnEndsAt - Date.now())
+      : 0;
 
     for (const p of room.players) {
       p.ws.send(Object.assign({
@@ -339,6 +403,15 @@ class PkManager {
         status: room.status,
         selfUserId: p.userId,
         players: publicPlayers,
+        pressure: room.pressure,
+        scale: visual.scale,
+        dangerLevel: visual.dangerLevel,
+        tensionText: visual.tensionText,
+        turnUserId: activePlayer ? activePlayer.userId : null,
+        turnTaps: room.turnTaps,
+        maxTurnTaps: core.BOMB_PK_CONFIG.maxTurnTaps,
+        turnRemainingMs,
+        lastAction: room.lastAction,
         onlineCount: this.getOnlineCount()
       }, extra));
     }

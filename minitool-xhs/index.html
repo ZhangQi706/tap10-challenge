@@ -1,324 +1,325 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>10秒打气球 · 300下打爆挑战</title>
-  <link rel="stylesheet" href="./style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>气球爆爆 · 单拇指极速打气球</title>
+  <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <div class="shell" id="appRoot">
-    <!-- Top bar with dynamic Xiaohongshu capsule avoidance -->
-    <header class="topbar" id="topbar">
-      <div class="brand">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <span class="brand-name">10秒打气球</span>
-      </div>
-      <div class="topbar-right">
-        <button type="button" class="pill-btn" id="btnEditName">
-          <span id="displayNickname">小红薯打气手</span>
+  <div class="app-shell" id="appShell">
+    <header class="top-bar">
+      <button class="pill-chip" id="skinTrigger" type="button">
+        <span class="chip-emoji" id="skinEmoji">🎈</span>
+        <span id="skinName">经典珊瑚红</span>
+      </button>
+      <div class="top-right">
+        <button class="pill-chip icon-chip" id="soundToggle" type="button">🔊</button>
+        <button class="pill-chip" id="profileTrigger" type="button">
+          <span class="chip-emoji" id="myAvatarChip">😊</span>
+          <span id="myNameChip">打气侠</span>
         </button>
-        <span class="env-badge" id="envBadge">小红书小工具</span>
       </div>
     </header>
 
-    <main class="viewport">
-      <!-- TAB 1: BALLOON PUMP CHALLENGE -->
-      <section class="tab-panel active" id="panel-play">
-        <div class="shadow-banner hidden" id="shadowBanner">
-          <div class="shadow-banner-top">
-            <span class="shadow-label" id="shadowLabel">影子比拼</span>
-            <button type="button" class="icon-close" id="btnExitShadow" aria-label="退出比拼">×</button>
-          </div>
-          <div class="duel-row">
-            <span class="duel-num me" id="shadowMeScore">0</span>
-            <div class="duel-track">
-              <div class="duel-fill" id="shadowMeBar" style="width: 50%"></div>
-            </div>
-            <span class="duel-num opp" id="shadowOppScore">0</span>
-          </div>
+    <!-- Tab 1: 单人极速打气 -->
+    <main class="view view-solo active" id="viewSolo">
+      <div class="solo-hud">
+        <div class="solo-timer" id="soloTimer">0.00s</div>
+        <div class="solo-progress-pill">
+          <span id="soloPressureText">0 / 300</span>
+          <span class="pill-sep">·</span>
+          <span class="pill-best" id="soloBestText">目标 10s 内打爆</span>
+        </div>
+      </div>
+
+      <section class="balloon-stage">
+        <div class="timing-ring-wrap" id="soloRingWrap">
+          <svg class="timing-svg" viewBox="0 0 260 260" aria-hidden="true">
+            <circle class="ring-track" cx="130" cy="130" r="110" />
+            <circle class="ring-sweet-guide" cx="130" cy="130" r="110" />
+            <circle class="ring-charge-arc" id="soloChargeArc" cx="130" cy="130" r="110" />
+          </svg>
         </div>
 
-        <div class="timer-strip">
-          <div class="timer-row">
-            <span class="timer-value" id="timerValue">10.00</span>
-            <span class="timer-sec">s</span>
-            <span class="burst-pill hidden" id="burstLiveBadge">💥 已打爆</span>
+        <div class="float-feedback" id="soloFeedback"></div>
+
+        <div class="balloon-scaler" id="soloBalloonScaler">
+          <div class="balloon-body skin-classic" id="soloBalloonBody">
+            <div class="balloon-gloss"></div>
+            <div class="balloon-pattern"></div>
+            <div class="balloon-fuse"><span class="fuse-spark"></span></div>
           </div>
-          <div class="timer-track">
-            <div class="timer-fill" id="timerFill" style="width: 100%"></div>
-          </div>
+          <div class="balloon-knot" id="soloBalloonKnot"></div>
+          <svg class="balloon-string-svg" viewBox="0 0 28 76" aria-hidden="true">
+            <path d="M14 0 C10 18, 22 36, 12 56 C8 65, 13 72, 15 76" fill="none" stroke="rgba(166,142,135,0.68)" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
         </div>
 
-        <!-- Interactive Balloon Stage -->
-        <div class="balloon-stage">
-          <div class="balloon-rig">
-            <div class="balloon-scaler" id="balloonScaler" style="transform: scale(0.46);">
-              <div class="balloon-body" id="balloonBody">
-                <div class="balloon-shine"></div>
-                <div class="balloon-shine-sm"></div>
-                <div class="balloon-pct" id="balloonPct">0%</div>
-              </div>
-              <div class="balloon-knot"></div>
-              <div class="balloon-string" aria-hidden="true"></div>
-            </div>
-
-            <div class="burst-fx hidden" id="burstFx" aria-hidden="true">
-              <div class="burst-ring"></div>
-              <div class="shard s1"></div>
-              <div class="shard s2"></div>
-              <div class="shard s3"></div>
-              <div class="shard s4"></div>
-              <div class="shard s5"></div>
-              <div class="shard s6"></div>
-              <div class="shard s7"></div>
-              <div class="shard s8"></div>
-              <div class="burst-center">
-                <div class="burst-boom">💥 BOOM!</div>
-                <div class="burst-sub" id="burstTimeLabel">气球爆掉了！继续冲榜</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Score & Pressure -->
-        <div class="counter-block">
-          <div class="count-line">
-            <span class="tap-count" id="tapCount">0</span>
-            <span class="tap-target">/ 300</span>
-          </div>
-          <div class="pressure-track">
-            <div class="pressure-fill" id="pressureFill" style="width: 0%"></div>
-          </div>
-          <div class="metrics-row">
-            <span id="cpsReadout">0.0 下/秒</span>
-            <span class="metric-sep">·</span>
-            <span id="bestReadout">最佳 0</span>
-            <span class="metric-sep">·</span>
-            <span id="myRankQuick">待上榜</span>
-          </div>
-          <div class="hint-line" id="hintLine">每按一下气球变大一点，10秒内够 300 下就爆掉</div>
-        </div>
-
-        <!-- Lower Ergonomic Thumb Pump Zone (88px exact thumb pad) -->
-        <div class="thumb-stage">
-          <div class="thumb-anchor pos-right" id="thumbAnchor">
-            <div class="tap-halo" id="tapHalo" aria-hidden="true"></div>
-            <button type="button" class="thumb-circle" id="tapButton" aria-label="给气球打气">
-              <span id="tapButtonLabel">打气</span>
-            </button>
-          </div>
-
-          <div class="thumb-controls" id="thumbControls">
-            <div class="pos-switch" role="group" aria-label="大拇指位置">
-              <button type="button" class="pos-btn" data-pos="left">左手</button>
-              <button type="button" class="pos-btn" data-pos="center">居中</button>
-              <button type="button" class="pos-btn active" data-pos="right">右手</button>
-            </div>
-            <button type="button" class="vibe-btn active" id="btnVibeToggle">震动 开</button>
-          </div>
+        <div class="burst-layer" id="soloBurstLayer">
+          <div class="burst-wave"></div>
+          <div class="burst-shards" id="soloShards"></div>
+          <div class="burst-word">BOOM!</div>
         </div>
       </section>
 
-      <!-- TAB 2: PK -->
-      <section class="tab-panel" id="panel-pk">
-        <div class="sub-tabs" id="pkSubTabs">
-          <button type="button" class="sub-tab active" data-pkmode="code">挑战码 / 影子PK</button>
-          <button type="button" class="sub-tab" data-pkmode="duo">面对面双人PK</button>
-        </div>
-
-        <div class="pk-pane" id="pkCodePane">
-          <div class="card">
-            <label class="field-label" for="inputCode">粘贴小红书评论区挑战码（整段文字可直接粘贴）</label>
-            <div class="input-row">
-              <input type="text" id="inputCode" class="text-input" placeholder="如 T10-305-...">
-              <button type="button" class="btn-dark" id="btnStartCodePk">迎战</button>
-            </div>
-          </div>
-
-          <div class="sec-heading">打气段位擂台</div>
-          <div class="list-stack" id="presetList"></div>
-        </div>
-
-        <div class="pk-pane hidden" id="pkDuoPane">
-          <div class="card">
-            <div class="card-title">同机双人接力打气 1v1</div>
-            <div class="card-desc">A 选手先打 10 秒锁定气球膨胀节奏，随后把手机递给 B 选手同屏影子竞速，直接生成双人对决海报发小红书！</div>
-            <div class="duo-grid">
-              <div class="duo-box">
-                <span class="duo-tag">1P 选手</span>
-                <strong class="duo-val" id="duoP1Score">--</strong>
-              </div>
-              <div class="duo-box">
-                <span class="duo-tag">2P 选手</span>
-                <strong class="duo-val" id="duoP2Score">--</strong>
-              </div>
-            </div>
-            <div class="duo-status" id="duoStatusText">点击下方开始，1P 先手打气 10 秒</div>
-            <button type="button" class="btn-primary full" id="btnStartDuo">开始 1P 打气</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 3: XIAOHONGSHU OFFICIAL LEADERBOARD -->
-      <section class="tab-panel" id="panel-rank">
-        <div class="sub-tabs" id="rankPeriodTabs">
-          <button type="button" class="sub-tab active" data-period="day">日榜</button>
-          <button type="button" class="sub-tab" data-period="week">周榜</button>
-          <button type="button" class="sub-tab" data-period="month">月榜</button>
-          <button type="button" class="sub-tab" data-period="all">总榜</button>
-        </div>
-
-        <div class="my-rank-card">
-          <div>
-            <div class="my-rank-label">小红书榜单排名（满 300 下爆破）</div>
-            <div class="my-rank-val" id="myRankSummary">在小红书 App 内自动同步榜单</div>
-          </div>
-          <div class="my-rank-right">
-            <span class="my-rank-score" id="myRankBest">--</span>
-            <span class="my-rank-unit">下</span>
-          </div>
-        </div>
-
-        <div class="rank-toolbar">
-          <span class="rank-note" id="rankStatusNote">按单局最佳打气数排名</span>
-          <button type="button" class="mini-btn" id="btnRefreshRank">刷新榜单</button>
-        </div>
-
-        <div class="list-stack" id="rankList"></div>
-      </section>
-
-      <!-- TAB 4: XIAOHONGSHU COMMUNITY & SHARE HUB -->
-      <section class="tab-panel" id="panel-community">
-        <div class="card">
-          <div class="card-title">晒战绩 · 小红书社区约战</div>
-          <div class="card-desc">一键将你的气球打气海报与挑战码发到小红书笔记或评论区，看评论区谁能在 10 秒内打爆 300 下气球！</div>
-
-          <div class="my-code-box">
-            <span class="my-code-label">我的最新挑战码</span>
-            <strong class="my-code-val" id="communityCodeVal">先完成一局 10 秒打气</strong>
-          </div>
-
-          <div class="slogan-chips" id="sloganChips"></div>
-
-          <div class="action-grid">
-            <button type="button" class="btn-primary" id="btnPostNote">发笔记晒战绩</button>
-            <button type="button" class="btn-dark" id="btnPostComment">去评论区约战</button>
-            <button type="button" class="btn-secondary" id="btnShareTool">分享给好友</button>
-            <button type="button" class="btn-secondary" id="btnSavePoster">保存海报到相册</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-head-row">
-            <div class="card-title sm">我的打气记录</div>
-            <button type="button" class="mini-btn" id="btnSyncCloud">云端同步</button>
-          </div>
-          <div class="card-desc sm" id="cloudSyncHint">支持小红书同账号跨设备恢复历史战绩</div>
-          <div class="history-list" id="historyList"></div>
+      <section class="thumb-dock thumb-right" id="soloThumbDock">
+        <div class="thumb-hint" id="soloHint">短按狂点 +1 · 长按到金环松手暴冲</div>
+        <div class="thumb-btn-shell" id="soloBtnShell">
+          <svg class="thumb-arc-svg" viewBox="0 0 112 112" aria-hidden="true">
+            <circle class="thumb-arc-bg" cx="56" cy="56" r="50" />
+            <circle class="thumb-arc-fill" id="soloBtnArc" cx="56" cy="56" r="50" />
+          </svg>
+          <button class="thumb-btn" id="soloPumpBtn" type="button">
+            <span class="thumb-btn-label" id="soloBtnLabel">打气</span>
+            <span class="thumb-btn-sub" id="soloBtnSub">按住蓄力</span>
+          </button>
         </div>
       </section>
     </main>
 
-    <!-- Bottom Tabbar -->
-    <nav class="tabbar" id="tabbar" aria-label="主导航">
-      <button type="button" class="tab-item active" data-tab="play">
-        <span class="tab-icon" aria-hidden="true">●</span>
+    <!-- Tab 2: 拆弹 PK（AI 对手 + 同屏面对面传手机） -->
+    <main class="view view-pk" id="viewPk">
+      <div class="seg-switch" id="pkModeSwitch">
+        <button class="seg-btn active" data-pkmode="ai" type="button">人机拆弹</button>
+        <button class="seg-btn" data-pkmode="local" type="button">同屏双人</button>
+      </div>
+
+      <div class="pk-setup-bar">
+        <div class="ai-pills" id="aiPills">
+          <button class="ai-pill" data-diff="cautious" type="button">🐭 谨慎</button>
+          <button class="ai-pill active" data-diff="balanced" type="button">🦊 心理战</button>
+          <button class="ai-pill" data-diff="gambler" type="button">🦁 赌徒</button>
+        </div>
+        <button class="mini-reset-btn" id="pkRestartBtn" type="button">重开</button>
+      </div>
+
+      <div class="pk-vs-strip">
+        <div class="vs-player active" id="pkP1Card">
+          <span class="vs-avatar" id="pkP1Avatar">😊</span>
+          <div class="vs-meta">
+            <div class="vs-name" id="pkP1Name">我</div>
+            <div class="vs-sub" id="pkP1Pumps">累计 0 气</div>
+          </div>
+        </div>
+        <div class="vs-turn-pill" id="pkTurnPill">轮到你 · 0/10</div>
+        <div class="vs-player right" id="pkP2Card">
+          <div class="vs-meta">
+            <div class="vs-name" id="pkP2Name">节奏达人</div>
+            <div class="vs-sub" id="pkP2Pumps">累计 0 气</div>
+          </div>
+          <span class="vs-avatar" id="pkP2Avatar">🦊</span>
+        </div>
+      </div>
+
+      <section class="balloon-stage pk-stage">
+        <div class="bomb-meta-pill" id="pkPressurePill">已充气 0 · 爆点 ???</div>
+        <div class="float-feedback" id="pkFeedback"></div>
+
+        <div class="balloon-scaler" id="pkBalloonScaler">
+          <div class="balloon-body skin-classic">
+            <div class="balloon-gloss"></div>
+            <div class="balloon-fuse active"><span class="fuse-spark"></span></div>
+          </div>
+          <div class="balloon-knot"></div>
+          <svg class="balloon-string-svg" viewBox="0 0 28 76" aria-hidden="true">
+            <path d="M14 0 C10 18, 22 36, 12 56 C8 65, 13 72, 15 76" fill="none" stroke="rgba(166,142,135,0.68)" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
+        </div>
+
+        <div class="tension-caption" id="pkTensionText">每回合打 1~10 下后交棒 · 打爆即出局</div>
+
+        <div class="burst-layer" id="pkBurstLayer">
+          <div class="burst-wave"></div>
+          <div class="burst-shards" id="pkShards"></div>
+          <div class="burst-word">BOOM!</div>
+        </div>
+      </section>
+
+      <section class="thumb-dock pk-dock thumb-right" id="pkThumbDock">
+        <button class="pass-btn disabled" id="pkPassBtn" type="button" disabled>交棒 →</button>
+        <div class="thumb-btn-shell" id="pkBtnShell">
+          <svg class="thumb-arc-svg" viewBox="0 0 112 112" aria-hidden="true">
+            <circle class="thumb-arc-bg" cx="56" cy="56" r="50" />
+            <circle class="thumb-arc-fill" id="pkBtnArc" cx="56" cy="56" r="50" />
+          </svg>
+          <button class="thumb-btn" id="pkPumpBtn" type="button">
+            <span class="thumb-btn-label" id="pkBtnLabel">打气</span>
+            <span class="thumb-btn-sub" id="pkBtnSub">点+1 / 蓄+12</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Tab 3: 每日大气球 + 小红书官方极速榜 -->
+    <main class="view view-community" id="viewCommunity">
+      <div class="seg-switch" id="commSubSwitch">
+        <button class="seg-btn active" data-sub="daily" type="button">每日气球</button>
+        <button class="seg-btn" data-sub="rank" type="button">极速榜</button>
+      </div>
+
+      <div class="comm-panel active" id="panelDaily">
+        <section class="hero-card" id="dailyAliveCard">
+          <div class="hero-top-meta">
+            <span class="meta-badge" id="dailyBalloonNo">今日气球 #---</span>
+            <span class="meta-people" id="dailyParticipants">18 人冒险</span>
+          </div>
+
+          <div class="daily-balloon-box">
+            <div class="balloon-scaler" id="dailyBalloonScaler">
+              <div class="balloon-body skin-classic">
+                <div class="balloon-gloss"></div>
+                <div class="balloon-fuse active"><span class="fuse-spark"></span></div>
+              </div>
+              <div class="balloon-knot"></div>
+              <svg class="balloon-string-svg small-string" viewBox="0 0 28 60" aria-hidden="true">
+                <path d="M14 0 C10 15, 22 30, 12 48 C10 53, 13 58, 15 60" fill="none" stroke="rgba(166,142,135,0.68)" stroke-width="2.2" stroke-linecap="round" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="daily-pressure-num" id="dailyPressureText">已打 0 下 · 爆点 ???</div>
+          <div class="daily-tension" id="dailyTensionText">谁打爆谁输，直接挂王座晒小红书被嘲笑！</div>
+
+          <div class="daily-pump-row">
+            <button class="coral-pill-btn daily-pump-btn" id="dailyPumpBtn" type="button">🎈 冒险打一下 (10/10)</button>
+          </div>
+          <div class="daily-sub-note" id="dailyMyNote">今日安全胆量值：0 下 · 每轮限 10 下冷却 1 分钟</div>
+        </section>
+
+        <section class="hero-card shame-card hidden" id="dailyShameCard">
+          <div class="shame-burst-wrap">
+            <div class="shame-crown">👑</div>
+            <div class="shame-avatar-ring">
+              <span class="shame-avatar" id="shameAvatar">🤡</span>
+            </div>
+            <div class="shame-ribbon">今日炸球背锅王</div>
+          </div>
+          <div class="shame-name" id="shameNickname">打气侠</div>
+          <div class="shame-quote" id="shameQuote">“我就想再按一下…”</div>
+          <div class="shame-fatal" id="shameFatal">第 300 下亲手打爆今日气球</div>
+          <div class="shame-actions">
+            <button class="coral-pill-btn laugh-btn" id="laughBtn" type="button">😂 嘲笑 <span id="laughCount">1</span></button>
+            <button class="soft-pill-btn" id="shameNoteBtn" type="button">发笔记晒图</button>
+          </div>
+          <div class="excuse-picker" id="excusePicker">
+            <span class="excuse-label">换一句免责宣言：</span>
+            <div class="preset-chips" id="excuseChips"></div>
+          </div>
+        </section>
+
+        <section class="feed-section">
+          <div class="quick-roast-bar" id="quickRoastBar"></div>
+          <div class="bubble-list" id="dailyFeedList"></div>
+          <div class="midnight-countdown" id="dailyCountdown">🎈 明日新气球 --:--:--</div>
+        </section>
+      </div>
+
+      <div class="comm-panel" id="panelRank">
+        <div class="rank-periods" id="rankPeriods">
+          <button class="period-chip active" data-period="day" type="button">日榜</button>
+          <button class="period-chip" data-period="week" type="button">周榜</button>
+          <button class="period-chip" data-period="month" type="button">月榜</button>
+          <button class="period-chip" data-period="all" type="button">总榜</button>
+        </div>
+        <div class="my-rank-banner" id="myRankBanner">小红书官方极速榜加载中…</div>
+        <div class="rank-list" id="rankList"></div>
+      </div>
+    </main>
+
+    <!-- 底部 3-Tab 胶囊 -->
+    <nav class="bottom-nav" id="bottomNav">
+      <button class="nav-item active" data-tab="solo" type="button">
+        <span class="nav-em">🎈</span>
         <span>打气</span>
       </button>
-      <button type="button" class="tab-item" data-tab="pk">
-        <span class="tab-icon" aria-hidden="true">⚡</span>
-        <span>比拼</span>
+      <button class="nav-item" data-tab="pk" type="button">
+        <span class="nav-em">💣</span>
+        <span>拆弹</span>
       </button>
-      <button type="button" class="tab-item" data-tab="rank">
-        <span class="tab-icon" aria-hidden="true">▲</span>
-        <span>排行</span>
-      </button>
-      <button type="button" class="tab-item" data-tab="community">
-        <span class="tab-icon" aria-hidden="true">◎</span>
+      <button class="nav-item" data-tab="community" type="button">
+        <span class="nav-em">💬</span>
         <span>社区</span>
       </button>
     </nav>
-
-    <!-- Result Sheet -->
-    <div class="sheet-backdrop hidden" id="resultSheet">
-      <div class="sheet-card">
-        <div class="sheet-header">
-          <span class="tier-pill" id="resTierPill">S · 疾风打气王</span>
-          <span class="pb-pill hidden" id="resPbPill">新纪录</span>
-          <button type="button" class="icon-close" id="btnCloseResult" aria-label="关闭">×</button>
-        </div>
-
-        <div class="res-burst-banner" id="resBurstBanner">气球膨胀至 0% · 距打爆还差 300 下</div>
-        <div class="res-pk-banner hidden" id="resPkBanner"></div>
-
-        <div class="res-score-row">
-          <span class="res-score" id="resScore">0</span>
-          <span class="res-unit">/ 300 下</span>
-        </div>
-
-        <div class="res-stats-grid">
-          <div class="res-stat">
-            <span class="res-stat-val" id="resCps">0.0</span>
-            <span class="res-stat-lbl">均速 下/秒</span>
-          </div>
-          <div class="res-stat">
-            <span class="res-stat-val" id="resPeak">0</span>
-            <span class="res-stat-lbl">峰值 下/秒</span>
-          </div>
-          <div class="res-stat">
-            <span class="res-stat-val" id="resSyncState">待提交</span>
-            <span class="res-stat-lbl">小红书榜单</span>
-          </div>
-        </div>
-
-        <div class="sparkline-card">
-          <div class="sparkline-head">
-            <span>每秒打气节奏</span>
-            <span id="resRhythmTag">稳压打气手</span>
-          </div>
-          <div class="sparkline-bars" id="resSparkline"></div>
-        </div>
-
-        <button type="button" class="btn-primary full" id="btnPlayAgain">换个新气球再来</button>
-        <div class="res-sub-actions">
-          <button type="button" class="btn-secondary" id="btnResComment">发评论区</button>
-          <button type="button" class="btn-secondary" id="btnResNote">发笔记</button>
-          <button type="button" class="btn-secondary" id="btnResPoster">海报</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Nickname Modal -->
-    <div class="sheet-backdrop center hidden" id="nameModal">
-      <div class="sheet-card">
-        <div class="sheet-header">
-          <strong>设置海报展示昵称</strong>
-          <button type="button" class="icon-close" id="btnCloseName" aria-label="关闭">×</button>
-        </div>
-        <input type="text" id="inputNickname" class="text-input" maxlength="12" placeholder="最多 12 个字">
-        <button type="button" class="btn-primary full" id="btnSaveNickname">保存昵称</button>
-      </div>
-    </div>
-
-    <!-- Poster Modal -->
-    <div class="sheet-backdrop hidden" id="posterModal">
-      <div class="sheet-card poster-sheet">
-        <div class="sheet-header">
-          <strong>打气战绩海报</strong>
-          <button type="button" class="icon-close" id="btnClosePoster" aria-label="关闭">×</button>
-        </div>
-        <canvas id="posterCanvas" width="750" height="1000" class="poster-canvas"></canvas>
-        <div class="res-sub-actions two-col">
-          <button type="button" class="btn-secondary" id="btnModalSaveAlbum">存到相册</button>
-          <button type="button" class="btn-primary" id="btnModalPostNote">发小红书笔记</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Toast -->
-    <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
   </div>
+
+  <!-- 单人结算浮卡 -->
+  <div class="modal-mask hidden" id="resultModal">
+    <div class="modal-card result-card">
+      <div class="result-tier-pill" id="resTierPill">SSS · 音速爆破神</div>
+      <div class="result-main-score" id="resMainScore">4.82s</div>
+      <div class="result-sub" id="resSubText">⚡ 极速打爆 300 气球！</div>
+      <div class="result-metrics">
+        <div class="metric-item"><strong id="resPerfects">0</strong><span>完美暴冲</span></div>
+        <div class="metric-item"><strong id="resMaxCombo">0</strong><span>最高连击</span></div>
+        <div class="metric-item"><strong id="resSyncText">已上榜</strong><span>官方榜单</span></div>
+      </div>
+      <div class="unlock-banner hidden" id="resUnlockBanner"></div>
+      <div class="modal-actions">
+        <button class="coral-pill-btn full" id="btnPlayAgain" type="button">再来一把</button>
+        <div class="modal-actions-row">
+          <button class="soft-pill-btn flex1" id="btnPublishNote" type="button">发笔记晒战绩</button>
+          <button class="soft-pill-btn flex1" id="btnPostComment" type="button">发评论区</button>
+        </div>
+        <button class="soft-pill-btn full" id="btnSavePoster" type="button">保存战绩海报</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 拆弹结算浮卡 -->
+  <div class="modal-mask hidden" id="pkResultModal">
+    <div class="modal-card result-card">
+      <div class="result-tier-pill" id="pkResBadge">💥 拆弹胜负</div>
+      <div class="result-main-score pk-res-title" id="pkResTitle">你赢了！</div>
+      <div class="result-sub" id="pkResDesc">气球在第 76 下轰然炸开</div>
+      <div class="modal-actions">
+        <button class="coral-pill-btn full" id="btnPkAgain" type="button">再来一局</button>
+        <button class="soft-pill-btn full" id="btnPkCloseRes" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 皮肤弹窗 -->
+  <div class="modal-mask hidden" id="skinModal">
+    <div class="modal-card">
+      <div class="sheet-head">
+        <h3>气球皮肤（战绩自动解锁）</h3>
+        <button class="close-x" id="closeSkinModal" type="button">✕</button>
+      </div>
+      <div class="skin-grid" id="skinGrid"></div>
+    </div>
+  </div>
+
+  <!-- 玩家设置 -->
+  <div class="modal-mask hidden" id="profileModal">
+    <div class="modal-card">
+      <div class="sheet-head">
+        <h3>玩家与手感设置</h3>
+        <button class="close-x" id="closeProfileModal" type="button">✕</button>
+      </div>
+      <div class="form-group">
+        <label for="nicknameInput">昵称</label>
+        <input class="text-input" id="nicknameInput" type="text" maxlength="12" placeholder="输入昵称" />
+      </div>
+      <div class="form-group">
+        <label>头像表情</label>
+        <div class="avatar-picker" id="avatarPicker"></div>
+      </div>
+      <div class="form-group">
+        <label>大拇指按钮位置</label>
+        <div class="seg-switch small-seg" id="thumbPosSwitch">
+          <button class="seg-btn" data-pos="left" type="button">左手</button>
+          <button class="seg-btn" data-pos="center" type="button">居中</button>
+          <button class="seg-btn active" data-pos="right" type="button">右手</button>
+        </div>
+      </div>
+      <button class="coral-pill-btn full" id="saveProfileBtn" type="button">保存设置</button>
+    </div>
+  </div>
+
+  <canvas id="posterCanvas" width="750" height="1000" class="hidden"></canvas>
+  <div class="toast hidden" id="toast"></div>
 
   <script src="./game-core.js"></script>
   <script src="./xhs-sdk.js"></script>
